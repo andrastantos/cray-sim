@@ -98,8 +98,12 @@ start_cray() {
         tmux new-session -d -s cray 
         tmux set -t cray -g status off
         tmux set-window-option -t cray -g pane-border-status off
-        tmux set-hook -t cray -g session-created 'run-shell "./run_tmux merge"'
-        tmux set-hook -t cray -g window-linked 'run-shell "./run_tmux rename"'
+        # The hooks must always succeed and print nothing. When a run-shell command
+        # exits non-zero (or prints anything), tmux reports it by putting the active
+        # pane into view mode ("'./run_tmux rename' returned 1"). A pane in view mode
+        # does not pass keys to its program, so that console appears dead.
+        tmux set-hook -t cray -g session-created 'run-shell "./run_tmux merge >/dev/null 2>&1 || true"'
+        tmux set-hook -t cray -g window-linked 'run-shell "./run_tmux rename >/dev/null 2>&1 || true"'
         tmux send-keys -t cray 'cray_sim cos_117_tmux.cfg' Enter
         msg "started"
         help
