@@ -172,6 +172,7 @@ IopInt_t IopConsole_c::ChannelTI_c::DoIo(IopIoFunction_t aFunction, IopInt_t aDa
 			} else {
 				Data = mParent.GetChar();
 				mDone = false;
+				mParent.mTicksSinceInput = 0;
 			}
 		return Data & 0x7f;
 		default:
@@ -188,11 +189,13 @@ void IopConsole_c::ChannelTI_c::Tick() {
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void IopConsole_c::Tick() {
+	if (mTicksSinceInput < mInputCharInterval) ++mTicksSinceInput;
 	Console_c::Tick();
 }
 
 bool IopConsole_c::ReceiveHandlerDetail() {
-	mTI.SetDone();
+	// Hold the next character back until the pacing interval has passed (see iop_console.h)
+	if (mTicksSinceInput >= mInputCharInterval) mTI.SetDone();
 	return false; // Don't loop for input
 }
 

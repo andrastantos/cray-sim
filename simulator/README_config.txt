@@ -412,6 +412,12 @@ TOChannelIdx: integer
 	Sets the IOP output channel this peripheral connects to
 Port: integer
 	The TCP port to be opened by this console
+InputCharInterval: optional integer
+	The least number of IOP ticks (simulator steps of that IOP) between the IOP
+	reading one input character and being offered the next. Without it,
+	text that is pasted or sent by a script can lose characters. Input is
+	polled only about every 1000 ticks, so the gap can be that much longer.
+	Defaults to 4000; 0 turns pacing off.
 ConsoleCommand: optional string
 	Optional command to execute when a character is written to the console
 	while no terminal is attached. This feature can be used to automatically
