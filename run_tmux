@@ -104,7 +104,11 @@ start_cray() {
         # does not pass keys to its program, so that console appears dead.
         tmux set-hook -t cray -g session-created 'run-shell "./run_tmux merge >/dev/null 2>&1 || true"'
         tmux set-hook -t cray -g window-linked 'run-shell "./run_tmux rename >/dev/null 2>&1 || true"'
-        tmux send-keys -t cray 'cray_sim cos_117_tmux.cfg' Enter
+        # Set PATH on the command itself: the shell tmux starts is a login shell, and on
+        # systems whose profile assigns PATH (Debian's /etc/profile does) the PATH this
+        # script set at the top is gone by the time the command is typed. 'env' and the
+        # braces keep the line valid in csh and zsh, which read $PATH:s as a substitution.
+        tmux send-keys -t cray 'env PATH="${PATH}:simulator/_bin/linux_release" cray_sim cos_117_tmux.cfg' Enter
         msg "started"
         help
     fi
