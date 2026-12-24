@@ -18,6 +18,7 @@ public:
 enum LogLevels_e {
 	LogLevel_All = 0,
 	LogLevel_Debug,
+	LogLevel_VectorElements, // Per-element memory accesses of vector loads/stores
 	LogLevel_SideEffects,
 	LogLevel_InstructionTrace,
 	LogLevel_Event,
@@ -37,6 +38,7 @@ enum LogLevels_e {
 inline LogLevels_e FromString_LogLevels_e(const std::string &aStr) {
 	if (aStr == "All") return LogLevel_All;
 	if (aStr == "Debug") return LogLevel_Debug;
+	if (aStr == "VectorElements") return LogLevel_VectorElements;
 	if (aStr == "SideEffects") return LogLevel_SideEffects;
 	if (aStr == "InstructionTrace") return LogLevel_InstructionTrace;
 	if (aStr == "Event") return LogLevel_Event;
@@ -58,6 +60,7 @@ inline std::string GetLogLevels() {
 	std::string RetVal;
 	RetVal.append("All");
 	RetVal.append(" Debug");
+	RetVal.append(" VectorElements");
 	RetVal.append(" SideEffects");
 	RetVal.append(" InstructionTrace");
 	RetVal.append(" Event");

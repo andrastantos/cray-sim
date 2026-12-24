@@ -742,6 +742,7 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0073(uint64_t aParcels, size_
 			if (aDoExecute) {
 				RefSiTarget = mMainframe.SimToHost(RefSi);
 			}
+			return 1;
 		case 5: // Gets defined in C90
 			CRAY_UNKNOWN;
 		case 6: // Increment perf counter (higher)
@@ -760,12 +761,13 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0073(uint64_t aParcels, size_
 				return 1;
 		case 7: // HOST-TO-SIM COMMUNICATION CHANNEL.
 			if (!aDoExecute) {
-				aDisassembly << "HOST_WR " << RefSiTarget << " -1";
-				aExplanation << "Sends " << RefSiTarget << " to host";
+				aDisassembly << "HOST_RD " << RefSiTarget;
+				aExplanation << "Receives " << RefSiTarget << " from host";
 			}
 			if (aDoExecute) {
 				RefSiTarget = mMainframe.HostToSim();
 			}
+			return 1;
 		default: CRAY_UNKNOWN
 		}
 		return 1;
@@ -796,8 +798,21 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0073(uint64_t aParcels, size_
 		}
 		return 1;
 	case 5: // Multiple
-		if (i == 0 && j == 1) { // SPECIAL SIM OPERATION TO TERMINATE SIMULATOR
-			throw TerminateInstError_x();
+		if (i == 0 && j == 1) { // SPECIAL SIM OPERATION TO TERMINATE SIMULATOR (UNICOS executes it after a panic, so cray_sim exits with status 1)
+			if (!aDoExecute) {
+				aDisassembly << "TERMINATE";
+				aExplanation << "Terminate the simulation";
+			}
+			if (aDoExecute) throw TerminateInstError_x();
+			return 1;
+		}
+		else if (j == 2) { // SPECIAL SIM OPERATION TO EXIT THE SIMULATOR NORMALLY (not in real HW)
+			if (!aDoExecute) {
+				aDisassembly << "EXIT " << RefSi;
+				aExplanation << "Exit the simulation normally, with the low 8 bits of " << RefSi << " as the exit code";
+			}
+			if (aDoExecute) throw SimExit_x(int(uint64_t(RefSi) & 0xff));
+			return 1;
 		}
 		else {
 			CRAY_UNKNOWN

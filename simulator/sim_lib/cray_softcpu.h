@@ -874,12 +874,26 @@ protected:
 	struct InstExecError_x : public Generic_x { InstExecError_x() : Generic_x("Instruction execution error") {} };
 	struct InstUnimplementedError_x : public Generic_x { InstUnimplementedError_x(const char *aFile, size_t aLine) { *this << "Unimplemented instruction at " << aFile << ":" << DecPrinter(aLine, 0); ResetSpacePrinted(); } };
 
-	CInt_t ReadDataMem(CAddr_t aAddr);
+	// Identifies the vector element a memory access belongs to. Accesses with one are logged at
+	// LogLevel_VectorElements instead of LogLevel_SideEffects, so vector loads/stores don't flood SideEffects logs.
+	struct VecElem_s { size_t Reg; size_t Idx; };
+	// One-line SideEffects summary of a vector load/store: strided if aStride is given, else gather/scatter with offsets in Vk
+	void LogVectorAccess(const char *aWhat, size_t aVReg, CAddr_t aBase, const int32_t *aStride, size_t aK) {
+		#ifndef CRAY_TURBO
+		LogLine_c LogLine = mLogger << setloglevel(LogLevel_SideEffects);
+		if (LogLine.good()) {
+			LogLine << SideEffectIndent << aWhat << " V" << aVReg << " base: " << HexPrinter(aBase);
+			if (aStride != nullptr) LogLine << " stride: " << DecPrinter(*aStride, 0); else LogLine << " offsets: V" << aK;
+			LogLine << " VL: " << DecPrinter(mState.VL, 0) << std::endl;
+		}
+		#endif // CRAY_TURBO
+	}
+	CInt_t ReadDataMem(CAddr_t aAddr, const VecElem_s *aVecElem = nullptr);
 	void WriteDataMem(CAddr_t aAddr, CAddr_t aData) { WriteDataMem(aAddr, CInt_t(ZeroExtend(aData))); }
 	#ifndef CRAY_TURBO
-	virtual void WriteDataMem(CAddr_t aAddr, CInt_t aData);
+	virtual void WriteDataMem(CAddr_t aAddr, CInt_t aData, const VecElem_s *aVecElem = nullptr);
 	#else
-	void WriteDataMem(CAddr_t aAddr, CInt_t aData);
+	void WriteDataMem(CAddr_t aAddr, CInt_t aData, const VecElem_s *aVecElem = nullptr);
 	#endif // CRAY_TURBO
 	virtual ExchangePacket_c ReadExchangePacket(CAddr_t aMemAddr);
 	virtual void WriteExchangePacket(const ExchangePacket_c &aExchangePacket, CAddr_t aMemAddr);

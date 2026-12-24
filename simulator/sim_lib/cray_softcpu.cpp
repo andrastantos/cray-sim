@@ -408,7 +408,17 @@ void SoftCpu_c::SetSR(size_t aSrIdx, CInt_t aValue) {
 	throw Generic_x() << "Unknwon SR register index: " << OctPrinter(aSrIdx);
 }
 
-CInt_t SoftCpu_c::ReadDataMem(CAddr_t aAddr) {
+#ifndef CRAY_TURBO
+// Prints 'Vr[e] ' for a vector element access, nothing otherwise
+template <typename tVecElem> static std::string VecElemPrinter(const tVecElem *aVecElem) { // templated as VecElem_s is protected
+	if (aVecElem == nullptr) return std::string();
+	std::stringstream Str;
+	Str << "V" << aVecElem->Reg << "[" << aVecElem->Idx << "] ";
+	return Str.str();
+}
+#endif // CRAY_TURBO
+
+CInt_t SoftCpu_c::ReadDataMem(CAddr_t aAddr, const VecElem_s *aVecElem) {
 	const size_t cMemSize = mMainframe.GetMemorySizeInWords();
 	CAddr_t PhysicalAddress = (aAddr + mState.DataBaseAddr);
 #ifndef CRAY_TURBO
@@ -433,13 +443,13 @@ CInt_t SoftCpu_c::ReadDataMem(CAddr_t aAddr) {
 	CRAY_ASSERT(size_t(PhysicalAddress) < cMemSize);
 	CInt_t RetVal = SwapBytes(mMainframe.MemRead<CInt_t>(PhysicalAddress));
 #ifndef CRAY_TURBO
-	LogLine_c LogLine = mLogger << setloglevel(LogLevel_SideEffects);
-	if (LogLine.good()) LogLine << SideEffectIndent << "mem read " << DataSymbol(mState.DataBaseAddr, aAddr) << " (" << HexPrinter(PhysicalAddress) << ") value: " << HexPrinter(RetVal) << " '" << AsciiDumpPrinter(RetVal) << "'" << std::endl;
+	LogLine_c LogLine = mLogger << setloglevel(aVecElem == nullptr ? LogLevel_SideEffects : LogLevel_VectorElements);
+	if (LogLine.good()) LogLine << SideEffectIndent << "mem read " << VecElemPrinter(aVecElem) << DataSymbol(mState.DataBaseAddr, aAddr) << " (" << HexPrinter(PhysicalAddress) << ") value: " << HexPrinter(RetVal) << " '" << AsciiDumpPrinter(RetVal) << "'" << std::endl;
 #endif
 	return RetVal;
 }
 
-void SoftCpu_c::WriteDataMem(CAddr_t aAddr, CInt_t aData) {
+void SoftCpu_c::WriteDataMem(CAddr_t aAddr, CInt_t aData, const VecElem_s *aVecElem) {
 	const size_t cMemSize = mMainframe.GetMemorySizeInWords();
 	CAddr_t PhysicalAddress = (aAddr + mState.DataBaseAddr);
 #ifndef CRAY_TURBO
@@ -463,8 +473,8 @@ void SoftCpu_c::WriteDataMem(CAddr_t aAddr, CInt_t aData) {
 	}
 	CRAY_ASSERT(size_t(PhysicalAddress) < cMemSize);
 #ifndef CRAY_TURBO
-	LogLine_c LogLine = mLogger << setloglevel(LogLevel_SideEffects);
-	if (LogLine.good()) LogLine << SideEffectIndent << "mem write " << DataSymbol(mState.DataBaseAddr, aAddr) << " (" << HexPrinter(PhysicalAddress) << ") value: " << HexPrinter(aData) << " '" << AsciiDumpPrinter(aData) << "'" << std::endl;
+	LogLine_c LogLine = mLogger << setloglevel(aVecElem == nullptr ? LogLevel_SideEffects : LogLevel_VectorElements);
+	if (LogLine.good()) LogLine << SideEffectIndent << "mem write " << VecElemPrinter(aVecElem) << DataSymbol(mState.DataBaseAddr, aAddr) << " (" << HexPrinter(PhysicalAddress) << ") value: " << HexPrinter(aData) << " '" << AsciiDumpPrinter(aData) << "'" << std::endl;
 #endif
 	mMainframe.MemWrite(PhysicalAddress, SwapBytes(aData));
 }

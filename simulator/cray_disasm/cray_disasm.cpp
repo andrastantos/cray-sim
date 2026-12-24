@@ -31,6 +31,7 @@ int PrintUsage(const char *aExecName, const char *ErrorStr = nullptr) {
 	std::cout << "\t" << "-patch:      creates a patch file" << std::endl;
 	std::cout << "\t" << "-xmp:        assume X-MP image" << std::endl;
 	std::cout << "\t" << "-ymp:        assume Y-MP image" << std::endl;
+	std::cout << "\t" << "-j90:        assume J90 image (default is SV1)" << std::endl;
 	std::cout << "\t" << "-out <file>: sets output file name" << std::endl;
 	std::cout << "\t" << "Note: start and end addresses ARE base-relative" << std::endl;
 	return 1;
@@ -779,6 +780,9 @@ int main(int argc, const char* argv[])
 			}
 			else if (CurParam == "-ymp") {
 				MachineType = MachineTypes_e::SV1;
+			}
+			else if (CurParam == "-j90") {
+				MachineType = MachineTypes_e::J90;
 			}
 			else if (ImageFile.length() == 0) {
 				ImageFile = CurParam;

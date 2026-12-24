@@ -756,7 +756,9 @@ void Mainframe_c::CheckWatchPointsInternal(CAddr_t aAddr, bool aWrite, CInt_t aD
 CInt_t Mainframe_c::SimToHost(CInt_t aValue) {
 	// For now, the only communication that's implemented is to terminate the simulation.
 	if ((aValue & 0xffffffff) == 0x65786974) { // 'exit' in hex
-		throw Terminate_x() << " requested from SIM";
+		Terminate_x Ex; // Not 'throw Terminate_x() << ...': operator<< returns Generic_x &, so that would throw a sliced Generic_x
+		Ex << " requested from SIM";
+		throw Ex;
 	}
 	return (CInt_t(1) << 63) | aValue;
 }

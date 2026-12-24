@@ -942,9 +942,11 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0176(uint64_t aParcels, size_
 		if (aDoExecute) {
 			const int32_t Increment = SignExtend(CAddr_t(RefAk));
 			CRAY_ASSERT(RefVL <= cVecSize);
+			LogVectorAccess("vector load", i, CAddr_t(RefA0), &Increment, k);
 			for (int32_t Idx = 0; Idx < RefVL; ++Idx) {
 				CAddr_t Addr = CAddr_t(RefA0) + (Increment * Idx);
-				mState.V[i][Idx] = ReadDataMem(Addr);
+				VecElem_s VecElem = { i, size_t(Idx) };
+				mState.V[i][Idx] = ReadDataMem(Addr, &VecElem);
 			}
 			RefVi.LogState();
 			mState.VectorNotUsed = false;
@@ -957,10 +959,12 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0176(uint64_t aParcels, size_
 		}
 		if (aDoExecute) {
 			CRAY_ASSERT(RefVL <= cVecSize);
+			LogVectorAccess("vector gather", i, CAddr_t(RefA0), nullptr, k);
 			for (int32_t Idx = 0; Idx < RefVL; ++Idx) {
 				int32_t Offset = int32_t(mState.V[k][Idx]);
 				CAddr_t Addr = CAddr_t(RefA0) + Offset;
-				mState.V[i][Idx] = ReadDataMem(Addr);
+				VecElem_s VecElem = { i, size_t(Idx) };
+				mState.V[i][Idx] = ReadDataMem(Addr, &VecElem);
 			}
 			RefVi.LogState();
 			mState.VectorNotUsed = false;
@@ -982,9 +986,11 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0177(uint64_t aParcels, size_
 		if (aDoExecute) {
 			const int32_t Increment = SignExtend(CAddr_t(RefAk));
 			CRAY_ASSERT(RefVL <= cVecSize);
+			LogVectorAccess("vector store", j, CAddr_t(RefA0), &Increment, k);
 			for (int32_t Idx = 0; Idx < RefVL; ++Idx) {
 				CAddr_t Addr = CAddr_t(RefA0) + (Increment * Idx);
-				WriteDataMem(Addr, mState.V[j][Idx]);
+				VecElem_s VecElem = { j, size_t(Idx) };
+				WriteDataMem(Addr, mState.V[j][Idx], &VecElem);
 			}
 		}
 		return 1;
@@ -995,10 +1001,12 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0177(uint64_t aParcels, size_
 		}
 		if (aDoExecute) {
 			CRAY_ASSERT(RefVL <= cVecSize);
+			LogVectorAccess("vector scatter", j, CAddr_t(RefA0), nullptr, k);
 			for (int32_t Idx = 0; Idx < RefVL; ++Idx) {
 				int32_t Offset = int32_t(mState.V[k][Idx]);
 				CAddr_t Addr = CAddr_t(RefA0) + Offset;
-				WriteDataMem(Addr, mState.V[j][Idx]);
+				VecElem_s VecElem = { j, size_t(Idx) };
+				WriteDataMem(Addr, mState.V[j][Idx], &VecElem);
 			}
 		}
 		return 1;

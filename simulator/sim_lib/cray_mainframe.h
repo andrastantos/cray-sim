@@ -52,6 +52,13 @@ public:
 	Terminate_x() { mErrorStrm << "*** TERMINATE ***"; }
 };
 
+// Thrown by the (simulator-only) EXIT instruction: a normal end of the simulation with an exit code for cray_sim
+class SimExit_x : public Generic_x {
+public:
+	explicit SimExit_x(int aExitCode) : mExitCode(aExitCode) { mErrorStrm << "Exit instruction executed with exit code " << aExitCode; }
+	int mExitCode;
+};
+
 class InterCpuCluster_c {
 public:
 	InterCpuCluster_c() :

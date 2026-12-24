@@ -70,6 +70,10 @@ int SyslogBuf_c::overflow(int aChar) {
 
 class daemon;
 volatile AtomicBool Terminate(false);
+// Set by CPU threads (multi-threaded mode) so the main thread can report how the simulation ended
+std::atomic<int> SimExitCode(-1); // Exit code of an EXIT instruction, -1 if none executed
+std::atomic<bool> CpuThreadFailed(false); // A CPU thread stopped on an exception (including TERMINATE)
+std::atomic<bool> SimTerminated(false); // A CPU thread stopped on a Terminate_x (HOST_WR 'exit')
 
 void SigIntHandler(int aSignal) {
 	Terminate = true;
@@ -88,11 +92,24 @@ void CpuThread(Mainframe_c &aMainframe, size_t aCpuIdx) {
 			if (aCpuIdx == 0) aMainframe.UpdateRealTimeClock();
 		}
 	}
-	catch (std::exception &Ex) {
-		RootLogger << setloglevel(LogLevel_Always) << "CPU" << DecPrinter(aCpuIdx) << "THREAD: " << "Can't write memory dump" << std::endl;
+	catch (SimExit_x &Ex) {
+		SimExitCode = Ex.mExitCode;
+		Terminate = true;
+	}
+	catch (Terminate_x &Ex) {
+		RootLogger << setloglevel(LogLevel_Always) << "Simulation terminated from sim" << std::endl;
 		RootLogger << setloglevel(LogLevel_Always) << Ex.what() << std::endl;
-		std::cout << "Can't write memory dump" << std::endl;
+		std::cout << "Simulation terminated from sim" << std::endl;
 		std::cout << Ex.what() << std::endl;
+		SimTerminated = true;
+		Terminate = true;
+	}
+	catch (std::exception &Ex) {
+		RootLogger << setloglevel(LogLevel_Always) << "CPU" << DecPrinter(aCpuIdx) << "THREAD: " << "Simulation terminated with exception" << std::endl;
+		RootLogger << setloglevel(LogLevel_Always) << Ex.what() << std::endl;
+		std::cout << "Simulation terminated with exception" << std::endl;
+		std::cout << Ex.what() << std::endl;
+		CpuThreadFailed = true;
 		Terminate = true;
 	}
 }
@@ -106,11 +123,24 @@ void AllCpuThread(Mainframe_c &aMainframe) {
 			aMainframe.UpdateRealTimeClock();
 		}
 	}
-	catch (std::exception &Ex) {
-		RootLogger << setloglevel(LogLevel_Always) << "CPUTHREAD: " << "Can't write memory dump" << std::endl;
+	catch (SimExit_x &Ex) {
+		SimExitCode = Ex.mExitCode;
+		Terminate = true;
+	}
+	catch (Terminate_x &Ex) {
+		RootLogger << setloglevel(LogLevel_Always) << "Simulation terminated from sim" << std::endl;
 		RootLogger << setloglevel(LogLevel_Always) << Ex.what() << std::endl;
-		std::cout << "Can't write memory dump" << std::endl;
+		std::cout << "Simulation terminated from sim" << std::endl;
 		std::cout << Ex.what() << std::endl;
+		SimTerminated = true;
+		Terminate = true;
+	}
+	catch (std::exception &Ex) {
+		RootLogger << setloglevel(LogLevel_Always) << "CPUTHREAD: " << "Simulation terminated with exception" << std::endl;
+		RootLogger << setloglevel(LogLevel_Always) << Ex.what() << std::endl;
+		std::cout << "Simulation terminated with exception" << std::endl;
+		std::cout << Ex.what() << std::endl;
+		CpuThreadFailed = true;
 		Terminate = true;
 	}
 }
@@ -1040,8 +1070,24 @@ int main(int argc, const char* argv[])
 					}
 				}
 				for (auto &BusyThreadHandle : BusyThreadHandles) BusyThreadHandle.join();
-				RootLogger << setloglevel(LogLevel_Always) << "Simulation was terminated by user" << std::endl;
-				std::cout << "Simulation was terminated by user" << std::endl;
+				if (SimExitCode >= 0) {
+					RootLogger << setloglevel(LogLevel_Always) << "Simulation exited from sim with exit code " << DecPrinter(SimExitCode.load()) << std::endl;
+					std::cout << "Simulation exited from sim with exit code " << DecPrinter(SimExitCode.load()) << std::endl;
+					RetVal = SimExitCode;
+				} else if (CpuThreadFailed || SimTerminated) {
+					RetVal = 1;
+				} else {
+					RootLogger << setloglevel(LogLevel_Always) << "Simulation was terminated by user" << std::endl;
+					std::cout << "Simulation was terminated by user" << std::endl;
+				}
+			}
+			catch (SimExit_x &Ex) {
+				RootLogger << setloglevel(LogLevel_Always) << "=====================================================================" << std::endl;
+				RootLogger << setloglevel(LogLevel_Always) << "Simulation exited from sim with exit code " << DecPrinter(Ex.mExitCode) << std::endl;
+				std::cout << "=====================================================================" << std::endl;
+				std::cout << "Simulation exited from sim with exit code " << DecPrinter(Ex.mExitCode) << std::endl;
+				RetVal = Ex.mExitCode;
+				Terminate = true; // A requested exit: don't wait for a key unless the exit code is non-zero
 			}
 			catch (Terminate_x &Ex) {
 				RootLogger << setloglevel(LogLevel_Always) << "=====================================================================" << std::endl;
