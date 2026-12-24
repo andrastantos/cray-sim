@@ -3,6 +3,7 @@
 # then checks that cray_disasm runs and decodes the simulator-only instructions.
 name: build
 
+# Pushes to master also replace the 'latest' pre-release; pushing a v* tag makes a release (job 'release').
 on:
   push:
   pull_request:
@@ -16,7 +17,7 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install dependencies (simulator/README_linux.txt)
         run: |
@@ -25,7 +26,7 @@ jobs:
 
       - name: Build
         working-directory: simulator
-        run: make -j"$(nproc)"
+        run: make -j"$(nproc)" -k 2>&1 | tee build.log || { echo "::error title=build failed::$(grep -E 'error|Error [0-9]|undefined reference' build.log | head -40 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"; exit 1; }
 
       - name: Smoke test
         working-directory: simulator
@@ -40,9 +41,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: cray-sim-linux-x64
-          path: |
-            simulator/_bin/linux_release/*
-            !simulator/_bin/linux_release/*.dbg
+          path: simulator/_bin/linux_release/*
 
   cygwin:
     runs-on: windows-2022
@@ -55,7 +54,7 @@ jobs:
         shell: pwsh
         run: git config --global core.autocrlf false
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: cygwin/cygwin-install-action@v4
         with:
@@ -65,7 +64,7 @@ jobs:
         run: |
           export PATH=/usr/bin:$PATH
           cd simulator
-          make -j"$(nproc)"
+          make -j"$(nproc)" -k 2>&1 | tee build.log || { echo "::error title=build failed::$(grep -E 'error|Error [0-9]|undefined reference' build.log | head -40 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"; exit 1; }
 
       - name: Smoke test
         run: |
@@ -81,13 +80,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: cray-sim-cygwin-x64
-          path: |
-            simulator/_bin/cygwin_release/*.exe
+          path: simulator/_bin/cygwin_release/*
 
   windows:
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Boost version strings
         id: boost
@@ -141,6 +139,44 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: cray-sim-windows-x64
+          # Only the top level: the per-project subfolders hold the linker's own copies
           path: |
-            simulator/_bin/msvc_x64_Release/**/*.exe
-            simulator/_bin/msvc_x64_Release/**/*.pdb
+            simulator/_bin/msvc_x64_Release/*.exe
+            simulator/_bin/msvc_x64_Release/*.pdb
+
+  # Publishes the three _bin zips: a rolling 'latest' pre-release for each push to master, and a
+  # permanent release for each v* tag.
+  release:
+    needs: [linux, cygwin, windows]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Zip each build
+        run: |
+          cd dist
+          for d in */; do d=${d%/}; (cd "$d" && zip -qr "../$d.zip" .); done
+          ls -l *.zip
+
+      - name: Replace the 'latest' pre-release
+        if: github.ref == 'refs/heads/master'
+        run: |
+          gh release delete latest --cleanup-tag --yes || true
+          gh release create latest dist/*.zip --prerelease --target "$GITHUB_SHA" \
+            --title "Latest build (master)" \
+            --notes "Built from $GITHUB_SHA by run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Replaced on every push to master. The Cygwin build needs Cygwin's DLLs (cygwin1.dll and the Boost and ncurses packages) to run."
+
+      - name: Create the tag's release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
