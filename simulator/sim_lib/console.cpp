@@ -120,7 +120,7 @@ void Console_c::SendFromQueue() {
 			for (int i = 0; i < 100; ++i) {
 				if (mInSendFromQueue < 100) {
 					++mInSendFromQueue;
-					mIoService.reset();
+					mIoService.restart();
 					mIoService.poll();
 					--mInSendFromQueue;
 				}

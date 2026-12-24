@@ -175,7 +175,8 @@ NCURSES_LIBS =
 BOOST_LIBS =
 COMMON_LIBS =
 
-BOOST_LIBS += $(call static_lib, boost_system)
+# boost_system is header-only since Boost 1.69; the stub library was removed in 1.89
+#BOOST_LIBS += $(call static_lib, boost_system)
 BOOST_LIBS += $(call static_lib, boost_filesystem)
 BOOST_LIBS += $(call static_lib, boost_regex)
 BOOST_LIBS += $(call static_lib, boost_thread)
