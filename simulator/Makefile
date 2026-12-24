@@ -25,13 +25,18 @@ SOURCES += mkfs_unicos
 SOURCES += bcpio_extractor
 SOURCES += fp_test
 
+# The library directories (from SOURCE_LIBS in its Makefile) a directory links against. Its make
+# waits for theirs, so with -j a tool doesn't link the old (or a half-written) library while the
+# library is being rebuilt. Filtered by SOURCES as some are platform-specific (pdcurses).
+LOCAL_LIBS = $(filter $(SOURCES),$(shell sed -n 's/^SOURCE_LIBS *+= *//p' $(1)/Makefile))
+
 define TEMPLATE
 .PHONY: $(1)
 all: $(1)
 build: $(1)
 clean: $(1)
 depclean: $(1)
-$(1):
+$(1): $(call LOCAL_LIBS,$(1))
 	$(MAKE) $(MAKECMDGOALS) -C $(1)
 endef
 
