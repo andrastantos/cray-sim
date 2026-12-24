@@ -205,6 +205,8 @@ endif
 ifeq ($(SYSTEM),cygwin)
 NCURSES_LIBS += ncurses
 NCURSES_LIBS += panel
+# Cygwin's Boost package is older: boost_system is still a compiled library there
+BOOST_LIBS += boost_system
 endif
 
 #################################################################################
