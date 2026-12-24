@@ -871,7 +871,11 @@ protected:
 	struct UnknownInstError_x : public Generic_x { UnknownInstError_x(const char *aFile, size_t aLine) : Generic_x("Unknown instruction error at") { *this << aFile << ":" << DecPrinter(aLine, 0); } };
 	struct UndocumentedInstError_x : public Generic_x { UndocumentedInstError_x(const char *aFile, size_t aLine, const char *aCond) : Generic_x("Undocumented instruction behavior error at") { *this << aFile << ":" << DecPrinter(aLine, 0) << " faild condition: " << aCond; } };
 	struct TerminateInstError_x : public Generic_x { TerminateInstError_x() : Generic_x("Terminate instruction executed") {} };
-	struct InstExecError_x : public Generic_x { InstExecError_x() : Generic_x("Instruction execution error") {} };
+	struct InstExecError_x : public Generic_x {
+		InstExecError_x() : Generic_x("Instruction execution error") {}
+		// Returns InstExecError_x &, not Generic_x &, so 'throw InstExecError_x() << ...' doesn't throw a sliced Generic_x
+		template <typename tElement> InstExecError_x &operator << (const tElement &aElement) { Generic_x::operator<<(aElement); return *this; }
+	};
 	struct InstUnimplementedError_x : public Generic_x { InstUnimplementedError_x(const char *aFile, size_t aLine) { *this << "Unimplemented instruction at " << aFile << ":" << DecPrinter(aLine, 0); ResetSpacePrinted(); } };
 
 	// Identifies the vector element a memory access belongs to. Accesses with one are logged at
