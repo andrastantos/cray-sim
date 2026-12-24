@@ -1,0 +1,146 @@
+# Builds the simulator and its tools on Linux (make, g++), Windows with Cygwin (make, g++) and Windows
+# with Visual Studio 2022 (all.sln),
+# then checks that cray_disasm runs and decodes the simulator-only instructions.
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # The Windows build uses this Boost, built from source (see simulator/README_boost.txt).
+  BOOST_VERSION: "1.90.0"
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies (simulator/README_linux.txt)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ make libboost-all-dev libncurses-dev libgpm-dev
+
+      - name: Build
+        working-directory: simulator
+        run: make -j"$(nproc)"
+
+      - name: Smoke test
+        working-directory: simulator
+        run: |
+          # 073015 TERMINATE, 073125 EXIT S1
+          python3 -c "open('smoke.bin','wb').write(bytes.fromhex('760d765500000000'))"
+          _bin/linux_release/cray_disasm smoke.bin -raw -j90 -out smoke.lst
+          cat smoke.lst
+          grep -q "TERMINATE" smoke.lst
+          grep -q "EXIT S1" smoke.lst
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cray-sim-linux-x64
+          path: |
+            simulator/_bin/linux_release/*
+            !simulator/_bin/linux_release/*.dbg
+
+  cygwin:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: C:\cygwin\bin\bash.exe --noprofile --norc -eo pipefail -o igncr '{0}'
+    steps:
+      # Keep LF line endings: Cygwin's make and bash don't want CRLF.
+      - name: Keep LF line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - uses: cygwin/cygwin-install-action@v4
+        with:
+          packages: gcc-g++ make libboost-devel libncurses-devel
+
+      - name: Build
+        run: |
+          export PATH=/usr/bin:$PATH
+          cd simulator
+          make -j"$(nproc)"
+
+      - name: Smoke test
+        run: |
+          export PATH=/usr/bin:$PATH
+          cd simulator
+          # 073015 TERMINATE, 073125 EXIT S1
+          printf '\166\015\166\125\000\000\000\000' > smoke.bin
+          _bin/cygwin_release/cray_disasm.exe smoke.bin -raw -j90 -out smoke.lst
+          cat smoke.lst
+          grep -q "TERMINATE" smoke.lst
+          grep -q "EXIT S1" smoke.lst
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cray-sim-cygwin-x64
+          path: |
+            simulator/_bin/cygwin_release/*.exe
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Boost version strings
+        id: boost
+        shell: pwsh
+        run: |
+          $v = "$env:BOOST_VERSION"
+          "underscore=$($v -replace '\.', '_')" >> $env:GITHUB_OUTPUT
+          "short=$(($v -split '\.')[0..1] -join '_')" >> $env:GITHUB_OUTPUT
+
+      - name: Cache Boost
+        id: cache-boost
+        uses: actions/cache@v4
+        with:
+          path: C:\boost
+          key: boost-${{ env.BOOST_VERSION }}-msvc143-x64-static-mt
+
+      # Static libraries with the static runtime (/MT), installed as common.props expects:
+      # headers in C:\boost\include\boost-<ver>, x64 libraries in C:\boost\lib64.
+      - name: Build Boost
+        if: steps.cache-boost.outputs.cache-hit != 'true'
+        shell: cmd
+        run: |
+          curl -L -sS -o boost.7z https://archives.boost.io/release/%BOOST_VERSION%/source/boost_${{ steps.boost.outputs.underscore }}.7z || exit /b 1
+          7z x -bd -y boost.7z > nul || exit /b 1
+          cd boost_${{ steps.boost.outputs.underscore }}
+          call bootstrap.bat || exit /b 1
+          b2 install -j%NUMBER_OF_PROCESSORS% --prefix=C:\boost --libdir=C:\boost\lib64 ^
+            toolset=msvc-14.3 address-model=64 variant=release link=static runtime-link=static threading=multi ^
+            --with-atomic --with-chrono --with-container --with-date_time --with-filesystem ^
+            --with-regex --with-system --with-thread --with-timer || exit /b 1
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Build
+        working-directory: simulator
+        run: msbuild all.sln /m /nologo /verbosity:minimal /p:Configuration=Release /p:Platform=x64 /p:BOOSTVER=${{ steps.boost.outputs.short }}
+
+      - name: Smoke test
+        working-directory: simulator
+        shell: pwsh
+        run: |
+          # 073015 TERMINATE, 073125 EXIT S1
+          [IO.File]::WriteAllBytes("smoke.bin", [byte[]](0x76, 0x0d, 0x76, 0x55, 0, 0, 0, 0))
+          $disasm = Get-ChildItem -Recurse -Path _bin -Filter cray_disasm.exe | Select-Object -First 1
+          if (-not $disasm) { throw "cray_disasm.exe not found under _bin" }
+          & $disasm.FullName smoke.bin -raw -j90 -out smoke.lst
+          Get-Content smoke.lst
+          if (-not (Select-String -Path smoke.lst -Pattern "TERMINATE" -Quiet)) { throw "TERMINATE not decoded" }
+          if (-not (Select-String -Path smoke.lst -Pattern "EXIT S1" -Quiet)) { throw "EXIT S1 not decoded" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cray-sim-windows-x64
+          path: |
+            simulator/_bin/msvc_x64_Release/**/*.exe
+            simulator/_bin/msvc_x64_Release/**/*.pdb
