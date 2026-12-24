@@ -388,8 +388,8 @@ CInt_t SoftCpu_c::GetSR(size_t aSrIdx) {
 				RetVal = SetBits(RetVal, 57, 57, mState.XmpProgramState ? 1 : 0);
 			}
 			if (IsJ90OrSV1()) {
-				// The same bit is used as 'PS' in SV1
-				RetVal = SetBits(RetVal, 57, 57, mState.Mode.IsSv1BitMatrixLoaded() ? 1 : 0);
+				// The same mode bit is BML on the SV1 and PS on the J90
+				RetVal = SetBits(RetVal, 57, 57, (IsSV1() ? mState.Mode.IsSv1BitMatrixLoaded() : mState.Mode.IsProgramState()) ? 1 : 0);
 			}
 			RetVal = SetBits(RetVal, 51, 51, mState.Mode.IsFloatingPointErrorStatus() ? 1 : 0);
 			RetVal = SetBits(RetVal, 50, 50, mState.Mode.IsFloatingPointErrorMode() ? 1 : 0);

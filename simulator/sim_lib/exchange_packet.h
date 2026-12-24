@@ -36,6 +36,7 @@ public:
 		mWaitingForSemaphore = false;
 		mYmpEnableSecondVectorLogical = false;
 		mSv1BitMatrixLoaded = false;
+		mProgramState = false;
 		mFloatingPointErrorStatus = false;
 		mBidirectionalMemoryMode = false;
 		mOperandRangeErrorMode = false;
@@ -52,6 +53,7 @@ public:
 			mWaitingForSemaphore = (aData & uint16_t(XmpModes_e::WaitingForSemaphore)) != 0;
 			mYmpEnableSecondVectorLogical = false;
 			mSv1BitMatrixLoaded = false;
+			mProgramState = false; // The X-MP keeps PS in its own exchange package field
 			mFloatingPointErrorStatus = (aData & uint16_t(XmpModes_e::FloatingPointErrorStatus)) != 0;
 			mBidirectionalMemoryMode = (aData & uint16_t(XmpModes_e::BidirectionalMemoryMode)) != 0;
 			mOperandRangeErrorMode = (aData & uint16_t(XmpModes_e::OperandRangeErrorMode)) != 0;
@@ -65,7 +67,9 @@ public:
 		} else {
 			mWaitingForSemaphore = (aData & uint16_t(YmpModes_e::WaitingForSemaphore)) != 0;
 			mYmpEnableSecondVectorLogical = (aData & uint16_t(YmpModes_e::YmpEnableSecondVectorLogical)) != 0;
+			// The same mode bit is BML on the SV1 and PS everywhere else
 			mSv1BitMatrixLoaded = mMachineType == MachineTypes_e::SV1 ? (aData & uint16_t(YmpModes_e::Sv1BitMatrixLoaded)) != 0 : false;
+			mProgramState = mMachineType != MachineTypes_e::SV1 ? (aData & uint16_t(YmpModes_e::ProgramState)) != 0 : false;
 			mFloatingPointErrorStatus = (aData & uint16_t(YmpModes_e::FloatingPointErrorStatus)) != 0;
 			mBidirectionalMemoryMode = (aData & uint16_t(YmpModes_e::BidirectionalMemoryMode)) != 0;
 			mOperandRangeErrorMode = (aData & uint16_t(YmpModes_e::OperandRangeErrorMode)) != 0;
@@ -97,6 +101,8 @@ public:
 			RetVal |= mYmpEnableSecondVectorLogical ? uint16_t(YmpModes_e::YmpEnableSecondVectorLogical) : 0;
 			if (mMachineType == MachineTypes_e::SV1) {
 				RetVal |= mSv1BitMatrixLoaded ? uint16_t(YmpModes_e::Sv1BitMatrixLoaded) : 0;
+			} else {
+				RetVal |= mProgramState ? uint16_t(YmpModes_e::ProgramState) : 0;
 			}
 			RetVal |= mFloatingPointErrorStatus ? uint16_t(YmpModes_e::FloatingPointErrorStatus) : 0;
 			RetVal |= mBidirectionalMemoryMode ? uint16_t(YmpModes_e::BidirectionalMemoryMode) : 0;
@@ -114,6 +120,7 @@ public:
 	bool IsWaitingForSemaphore() const { return mWaitingForSemaphore; }
 	bool IsYmpEnableSecondVectorLogical() const { return mYmpEnableSecondVectorLogical; }
 	bool IsSv1BitMatrixLoaded() const { return mSv1BitMatrixLoaded; }
+	bool IsProgramState() const { return mProgramState; } // Y-MP style machines other than the SV1 (J90)
 	bool IsFloatingPointErrorStatus() const { return mFloatingPointErrorStatus; }
 	bool IsBidirectionalMemoryMode() const { return mBidirectionalMemoryMode; }
 	bool IsOperandRangeErrorMode() const { return mOperandRangeErrorMode; }
@@ -161,7 +168,8 @@ protected:
 	enum class YmpModes_e {
 		WaitingForSemaphore           = 0x1000,
 		YmpEnableSecondVectorLogical  = 0x0800,
-		Sv1BitMatrixLoaded            = 0x0400, // NOTE: this is the 'PS' bit in the J90.
+		Sv1BitMatrixLoaded            = 0x0400, // SV1: bit matrix loaded (BML)
+		ProgramState                  = 0x0400, // J90 (all but the SV1): program state (PS), set by the OS
 		FloatingPointErrorStatus      = 0x0200,
 		BidirectionalMemoryMode       = 0x0100,
 		OperandRangeErrorMode         = 0x0080,
@@ -176,6 +184,7 @@ protected:
 	bool mWaitingForSemaphore;
 	bool mYmpEnableSecondVectorLogical;
 	bool mSv1BitMatrixLoaded;
+	bool mProgramState;
 	bool mFloatingPointErrorStatus;
 	bool mBidirectionalMemoryMode;
 	bool mOperandRangeErrorMode;
@@ -205,7 +214,8 @@ inline std::ostream & operator << (std::ostream &aStream, const Mode_c &aMode) {
 	} else {
 		aStream << (aMode.IsWaitingForSemaphore() ? ".WS" : ".--");
 		aStream << (aMode.IsYmpEnableSecondVectorLogical() ? ".ESVL" : ".----");
-		aStream << (aMode.IsSv1BitMatrixLoaded() ? ".BML" : ".---");
+		if (aMode.mMachineType == MachineTypes_e::SV1) aStream << (aMode.IsSv1BitMatrixLoaded() ? ".BML" : ".---");
+		else aStream << (aMode.IsProgramState() ? ".PS " : ".---");
 		aStream << (aMode.IsFloatingPointErrorStatus() ? ".FPS" : ".---");
 		aStream << (aMode.IsBidirectionalMemoryMode() ? ".BDM" : ".---");
 		aStream << (aMode.IsOperandRangeErrorMode() ? ".IOR" : ".---");
