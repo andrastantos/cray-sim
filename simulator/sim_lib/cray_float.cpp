@@ -123,7 +123,9 @@ static CFloat_t Mult(const CFloat_t  &aA, const CFloat_t  &aB, bool aDoRounding,
 		CorrectionFactor |= 0x80 | 0x40;
 	}
 	if (aHalfPrecision) {
-		CorrectionFactor |= (1 << 24) | (1 << 25);
+		// Round bits at 2^-31 and 2^-32 (J90 manual p. 167, same in the SV1, C90 and Y-MP manuals). Bit 56 of
+		// ResultFract is coefficient bit 2^-1 when no normalising shift is needed, so 2^-n is bit 57-n.
+		CorrectionFactor |= (1 << 26) | (1 << 25);
 	}
 	if (aTwoMinus) {
 		CorrectionFactor = ~CorrectionFactor;
