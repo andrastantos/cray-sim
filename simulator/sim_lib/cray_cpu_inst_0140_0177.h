@@ -726,8 +726,9 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0174(uint64_t aParcels, size_
 			}
 			if (aDoExecute) {
 				CRAY_ASSERT(RefVL <= cVecSize);
-				for (size_t Idx = 0; Idx < mState.VL; ++Idx) {
-					mState.BitMatrix[Idx] = RefVj[Idx];
+				// Rows VL and above are zeroed (SV1 manual p. 150)
+				for (size_t Idx = 0; Idx < mState.BitMatrix.size(); ++Idx) {
+					mState.BitMatrix[Idx] = Idx < mState.VL ? CInt_t(RefVj[Idx]) : CInt_t(0);
 				}
 				RefBM.LogState();
 				mState.VectorNotUsed = false;
