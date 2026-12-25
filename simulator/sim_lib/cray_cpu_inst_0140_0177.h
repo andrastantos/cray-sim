@@ -448,7 +448,7 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0162(uint64_t aParcels, size_
 	if (aDoExecute) {
 		CRAY_ASSERT(RefVL <= cVecSize);
 		for (size_t Idx = 0; Idx < mState.VL; ++Idx) {
-			mState.V[i][Idx] = CInt_t(CHalfFloat_t(RefSj) * CHalfFloat_t(mState.V[k][Idx]));
+			mState.V[i][Idx] = CInt_t(HalfPrecisionMult(CHalfFloat_t(RefSj), CHalfFloat_t(mState.V[k][Idx])));
 		}
 		RefVi.LogState();
 		mState.VectorNotUsed = false;
@@ -466,7 +466,7 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0163(uint64_t aParcels, size_
 	if (aDoExecute) {
 		CRAY_ASSERT(RefVL <= cVecSize);
 		for (size_t Idx = 0; Idx < mState.VL; ++Idx) {
-			mState.V[i][Idx] = CInt_t(CHalfFloat_t(mState.V[j][Idx]) * CHalfFloat_t(mState.V[k][Idx]));
+			mState.V[i][Idx] = CInt_t(HalfPrecisionMult(CHalfFloat_t(mState.V[j][Idx]), CHalfFloat_t(mState.V[k][Idx])));
 		}
 		RefVi.LogState();
 		mState.VectorNotUsed = false;
