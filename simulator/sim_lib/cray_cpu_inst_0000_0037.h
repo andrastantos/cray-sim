@@ -590,6 +590,7 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0002(uint64_t aParcels, size_
 					mState.EnableCacheInvalidate = true;
 					LogLine_c LogLine = mLogger << setloglevel(LogLevel_SideEffects);
 					if (LogLine.good()) LogLine << SideEffectIndent << "state-change ECI <== 1" << std::endl;
+					aBreakBurst = true;
 				}
 			}
 			else CRAY_UNKNOWN;
@@ -605,7 +606,7 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0002(uint64_t aParcels, size_
 			}
 			else CRAY_UNKNOWN;
 			return 1;
-		case 005: // CPB
+		case 005: // CPR
 			if (IsJ90OrSV1()) {
 				if (!aDoExecute) {
 					aDisassembly << "CPR";
