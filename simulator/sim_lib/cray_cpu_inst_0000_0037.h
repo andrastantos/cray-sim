@@ -655,7 +655,7 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0003(uint64_t aParcels, size_
 	switch (i) {
 	case 0: // VM Sj
 		if (!aDoExecute) {
-			aDisassembly << "VM" << RefSj;
+			aDisassembly << "VM " << RefSj;
 			aExplanation << "Set Vector Mask register to " << RefSj;
 		}
 		if (aDoExecute) {
