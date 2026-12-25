@@ -179,6 +179,14 @@ MemoryDumpFile: optional string
 BufferMemoryDumpFile: optional string
 	If set, specifies the IOP buffer memory dump file. The contents of the IOP
 	buffer memory is dumped into this file when simulation terminates
+CensusFileName: optional string
+	If set, every CPU keeps an instruction census: a count of each executed
+	instruction by its first parcel, split by monitor and user mode; the first
+	addresses at which a watch list of instructions ran (SV1-only, cache,
+	undocumented 0017x, performance monitor, status register); and a summary
+	of the exchanges (causes, mode bits, ECI and cluster numbers loaded). The
+	report is written to this file when the simulation terminates, and on
+	demand with the 'census' console command.
 OsType: optional string
 	If set, specifies the way exchange packets get interpreted for logging.
 	Setting this value has no impact on simulation, only on reporting in

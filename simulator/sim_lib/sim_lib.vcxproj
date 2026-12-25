@@ -68,6 +68,7 @@
     <ClCompile Include="cray_logger.cpp" />
     <ClCompile Include="cray_mainframe.cpp" />
     <ClCompile Include="cray_softcpu.cpp" />
+    <ClCompile Include="inst_census.cpp" />
     <ClCompile Include="cray_types.cpp" />
     <ClCompile Include="curses_win.cpp" />
     <ClCompile Include="iop_bmx.cpp" />
@@ -111,6 +112,7 @@
     <ClInclude Include="cray_logger.h" />
     <ClInclude Include="cray_mainframe.h" />
     <ClInclude Include="cray_softcpu.h" />
+    <ClInclude Include="inst_census.h" />
     <ClInclude Include="cray_types.h" />
     <ClInclude Include="curses_win.h" />
     <ClInclude Include="curses_wrapper.h" />

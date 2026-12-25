@@ -347,6 +347,10 @@ public:
 
 	void Dump(size_t aIdent=0) const;
 	void DumpMemories() const;
+	// Instruction census (inst_census.h): enabled by CensusFileName in the configuration
+	bool IsCensusEnabled() const { return mCensusFileName.is_initialized(); }
+	void ReportCensus(std::ostream &aStream);
+	void WriteCensusFile();   // to CensusFileName, if set
 	void DumpHistory();
 	CLogger_c &GetLogger() const { return mLogger; }
 
@@ -497,6 +501,7 @@ public:
 protected:
 
 	boost::optional<std::string> mMainMemoryDumpFileName;
+	boost::optional<std::string> mCensusFileName;
 
 	mutable CLogger_c mLogger;
 	std::unique_ptr<UnicosProcList_c> mProcListParser;

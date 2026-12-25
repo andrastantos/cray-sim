@@ -65,6 +65,8 @@ public:
 
 	// Used by mainframe debug functions
 	virtual void DumpHistory() = 0;
+	// Instruction census report (see inst_census.h); returns false if the CPU doesn't keep one
+	virtual bool ReportCensus(std::ostream &aStream) { return false; }
 	virtual void ClearHistory() = 0;
 #ifdef COLLECT_PERF
 	virtual uint64_t GetJumpsTaken() const = 0;

@@ -7,6 +7,7 @@
 #include "utils.h"
 #include "cray_types.h"
 #include "cray_cpu.h"
+#include "inst_census.h"
 #include <stdint.h>
 #include <string.h>
 #include <vector>
@@ -146,6 +147,7 @@ public:
 	void SetDataBaseAddr(const CAddr_t &aAddr) { mState.DataBaseAddr = aAddr; }
 
 	virtual void DumpHistory() override;
+	virtual bool ReportCensus(std::ostream &aStream) override;
 	virtual void ClearHistory() override { mHistory.clear(); }
 
 #ifdef COLLECT_PERF
@@ -422,6 +424,7 @@ protected:
 	void PushHistory(const StateChange_s &aElem) {}
 #endif
 	boost::circular_buffer<StateChange_s> mHistory;
+	std::unique_ptr<InstCensus_c> mCensus;   // only if the mainframe configuration has CensusFileName
 
 	struct CpuState_s {
 		CpuState_s() {

@@ -292,6 +292,7 @@ void DumpMainframe(Mainframe_c &aMainframe) {
 	aMainframe.Dump();
 	aMainframe.DumpHistory();
 	aMainframe.DumpMemories();
+	aMainframe.WriteCensusFile();
 }
 
 class StatusContentHandler_c : public http::server::request_handler {

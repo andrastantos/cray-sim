@@ -30,6 +30,7 @@ SOURCES += commands.cpp
 SOURCES += config_file.cpp
 SOURCES += cray_channels.cpp
 SOURCES += cray_softcpu.cpp
+SOURCES += inst_census.cpp
 SOURCES += cray_float.cpp
 SOURCES += cray_iop.cpp
 SOURCES += cray_iop_built_in_channels.cpp

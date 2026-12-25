@@ -227,6 +227,9 @@ Mainframe_c::Mainframe_c(const Configuration_c &aConfig, CLogger_c &aLogger, boo
 			mEventPoints.LoadEventPoints(aConfig.get_child("EventPoints"));
 		}
 
+		// Read before the CPUs are created: they keep the census
+		mCensusFileName = aConfig.get_optional<std::string>("CensusFileName");
+
 		// Create CPUs
 		Configuration_c Cpus = aConfig.get_child_safe("Cpus");
 		Configuration_c DefaultCpuConfig = Cpus.get_child_safe("Default");
@@ -497,6 +500,42 @@ void Mainframe_c::RegisterCommands(CommandHooks_t &aHooks) {
 	protected:
 		Mainframe_c &mParent;
 	};
+	class Census_c : public CmdFactoryBase_i {
+	public:
+		explicit Census_c(Mainframe_c &aParent) : mParent(aParent) {}
+		virtual bool ParseAndExec(TokenStream_t::const_iterator aBegin, TokenStream_t::const_iterator aEnd) override {
+			bool DoHelp = false;
+			if (aBegin->mValue == "help") {
+				DoHelp = true;
+				++aBegin; if (aBegin == aEnd) return false;
+			}
+			if (aBegin->mValue != "census") return false;
+			++aBegin; if (aBegin == aEnd) return false;
+			if (DoHelp) {
+				std::cout << "census" << std::endl;
+				std::cout << "    Writes the instruction census to CensusFileName (set it in the configuration to enable the census)" << std::endl;
+				return true;
+			}
+			if (aBegin->mTokenId != TokenTypes_e::EndOfLine) return false;
+			try {
+				if (!mParent.IsCensusEnabled()) {
+					std::cout << "The census is off: set CensusFileName in the configuration" << std::endl;
+				} else {
+					mParent.WriteCensusFile();
+					std::cout << "Census written" << std::endl;
+				}
+			}
+			catch (std::exception &Ex) {
+				std::cout << "census failed" << std::endl;
+				std::cout << Ex.what() << std::endl;
+			}
+			return true;
+		}
+		virtual std::string GetCommandName() const override { return "census"; }
+		virtual std::string GetDeviceName() const override { return "mainframe"; }
+	protected:
+		Mainframe_c &mParent;
+	};
 	class LoadUseHist_c : public CmdFactoryBase_i {
 	public:
 		explicit LoadUseHist_c(Mainframe_c &aParent) : mParent(aParent) {}
@@ -569,6 +608,7 @@ void Mainframe_c::RegisterCommands(CommandHooks_t &aHooks) {
 	};
 
 
+	aHooks.emplace_back(std::make_unique<Census_c>(*this));
 	if (mOsType == OsTypes_e::UNICOS) {
 		aHooks.emplace_back(std::make_unique<ProcList_c>(*this));
 #ifdef COLLECT_PERF
@@ -726,6 +766,36 @@ void Mainframe_c::DumpHistory() {
 		mCpus[Cpu]->ClearHistory();
 		mCpus[Cpu]->GetLogger() << setloglevel(LogLevel_Dump) << "============================== END HISTORY ==========================" << std::endl;
 	}
+}
+
+static const char *MachineTypeStr(MachineTypes_e aMachineType) {
+	switch (aMachineType) {
+		case MachineTypes_e::XMP1xx: return "XMP1xx";
+		case MachineTypes_e::XMP2xx: return "XMP2xx";
+		case MachineTypes_e::XMP4xx: return "XMP4xx";
+		case MachineTypes_e::YMP: return "YMP";
+		case MachineTypes_e::C90: return "C90";
+		case MachineTypes_e::T90: return "T90";
+		case MachineTypes_e::YEL: return "YEL";
+		case MachineTypes_e::J90: return "J90";
+		case MachineTypes_e::SV1: return "SV1";
+	}
+	return "unknown";
+}
+
+void Mainframe_c::ReportCensus(std::ostream &aStream) {
+	aStream << "Instruction census, machine type " << MachineTypeStr(mMachineType) << std::endl;
+	for (size_t Cpu = 0; Cpu < mCpus.size(); ++Cpu) {
+		aStream << std::endl << "==================== CPU " << Cpu << " ====================" << std::endl;
+		if (!mCpus[Cpu]->ReportCensus(aStream)) aStream << "(no census for this CPU type)" << std::endl;
+	}
+}
+
+void Mainframe_c::WriteCensusFile() {
+	if (!mCensusFileName.is_initialized()) return;
+	std::ofstream File(mCensusFileName.get(), std::ios::out | std::ios::trunc);
+	if (!File.good()) throw Generic_x() << "Can't open census file " << mCensusFileName.get();
+	ReportCensus(File);
 }
 
 void Mainframe_c::DumpMemories() const {

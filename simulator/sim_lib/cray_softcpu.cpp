@@ -44,6 +44,7 @@ SoftCpu_c::SoftCpu_c(const Configuration_c &aConfig, const Configuration_c &aDef
 	mJumpsNotTaken(0)
 #endif
 {
+	if (aMainframe.IsCensusEnabled()) mCensus = std::make_unique<InstCensus_c>();
 #ifdef COLLECT_PERF
 	std::fill(mLoadUseHist.begin(), mLoadUseHist.end(), 0);
 	std::fill(mBBHist.begin(), mBBHist.end(), 0);
@@ -572,6 +573,24 @@ void SoftCpu_c::Exchange() {
 	}
 	PushHistory(StateChange_s(Reg_e::Exchange, CInt_t(mState.ExchangePacketAddress), CAddr_t(CurrentContext.GetFlag().Get())));
 	RestoreFromExchangePacket(NewContext);
+	if (mCensus != nullptr) mCensus->RecordExchange(CurrentContext.GetFlag().Get(), mState.Mode.GetRawValue(), mState.Cluster, mState.EnableCacheInvalidate);
+}
+
+bool SoftCpu_c::ReportCensus(std::ostream &aStream) {
+	if (mCensus == nullptr) return false;
+	mCensus->Report(aStream, [this](uint64_t aInstData, size_t aInstSize) {
+		std::stringstream Disassembly;
+		std::stringstream Explanation;
+		bool BreakBurst;
+		try {
+			Decode<false>(aInstData, aInstSize, Disassembly, Explanation, BreakBurst);
+		}
+		catch (std::exception &) {
+			return std::string("*** UNK ***");
+		}
+		return Disassembly.str();
+	});
+	return true;
 }
 
 void SoftCpu_c::Tick() {
@@ -685,6 +704,7 @@ bool SoftCpu_c::SingleStep() {
 		}
 		LogLine << "XA:" << HexPrinter(mState.ExchangePacketAddress) << " exec " << CodeSymbol(mState.InstBaseAddr, mState.ProgramAddress) << " (" << InstAddr(mState.ProgramAddress) << ") " << std::left << std::setw(30) << Disassembly.str() << std::setw(0) << " | " << Explanation.str() << std::endl;
 	}
+	if (mCensus != nullptr) mCensus->Record(uint16_t(FirstParcel(Parcels.Data)), mState.Mode.IsMonitorMode(), Parcels.Data, Parcels.Size, mState.InstBaseAddr, mState.ProgramAddress);
 	static NullStrm_c NullStrm;
 	CProgramAddr_t ProgramAddressIncrement = CProgramAddr_t(Decode<true>(Parcels.Data, Parcels.Size, NullStrm, NullStrm, BreakBurst));
 	mCycleCount++;
