@@ -485,6 +485,9 @@ void SoftCpu_c::WriteDataMem(CAddr_t aAddr, CInt_t aData, const VecElem_s *aVecE
 	LogLine_c LogLine = mLogger << setloglevel(aVecElem == nullptr ? LogLevel_SideEffects : LogLevel_VectorElements);
 	if (LogLine.good()) LogLine << SideEffectIndent << "mem write " << VecElemPrinter(aVecElem) << DataSymbol(mState.DataBaseAddr, aAddr) << " (" << HexPrinter(PhysicalAddress) << ") value: " << HexPrinter(aData) << " '" << AsciiDumpPrinter(aData) << "'" << std::endl;
 #endif
+#ifndef CRAY_TURBO
+	if (mStateObserver != nullptr) mStateObserver->OnMemWrite(PhysicalAddress, aData);
+#endif
 	mMainframe.MemWrite(PhysicalAddress, SwapBytes(aData));
 }
 
@@ -538,6 +541,13 @@ ExchangePacket_c SoftCpu_c::ReadExchangePacket(CAddr_t aMemAddr) {
 
 void SoftCpu_c::WriteExchangePacket(const ExchangePacket_c &aExchangePacket, CAddr_t aMemAddr) {
 	aExchangePacket.Write(&mMainframe.GetMemory()[aMemAddr * 8]);
+#ifndef CRAY_TURBO
+	if (mStateObserver != nullptr) {
+		for (size_t Ofs = 0; Ofs < aExchangePacket.mDataSize; ++Ofs) {
+			mStateObserver->OnMemWrite(aMemAddr + CAddr_t(Ofs), SwapBytes(mMainframe.MemRead<CInt_t>(aMemAddr + CAddr_t(Ofs))));
+		}
+	}
+#endif
 }
 
 void SoftCpu_c::Exchange() {

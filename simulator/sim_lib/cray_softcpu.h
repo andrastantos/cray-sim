@@ -176,6 +176,21 @@ public:
 	}
 	CAddr_t GetBReg(size_t aRegIdx) const { return mState.B[aRegIdx]; }
 	CInt_t GetVReg(size_t aRegIdx, size_t aElementIdx) const { return mState.V[aRegIdx][aElementIdx]; }
+
+	// Observer of architectural state changes, for co-simulation (not called in CRAY_TURBO builds).
+	// OnStateChange gets every entry the history buffer gets: register writes (aReg is a Reg_e value:
+	// ABase, SBase, BBase, TBase, SBBase, STBase plus the register index; VBase + 64 * register + element;
+	// VL; VM), P after each instruction (aVal: the next P, aVal2: the instruction base address) and
+	// exchanges (aVal: the exchange address, aVal2: the flags). OnMemWrite gets every memory write
+	// the CPU makes (data writes and the exchange package), by physical word address, with the data
+	// as a value (not byte-swapped).
+	class StateObserver_i {
+	public:
+		virtual ~StateObserver_i() {}
+		virtual void OnStateChange(uint32_t aReg, CInt_t aVal, CAddr_t aVal2) = 0;
+		virtual void OnMemWrite(CAddr_t aPhysicalAddr, CInt_t aData) = 0;
+	};
+	void SetStateObserver(StateObserver_i *aObserver) { mStateObserver = aObserver; }
 protected:
 	virtual void SetProgrammableClockInterrupt() override;
 
@@ -301,6 +316,7 @@ protected:
 	void CalcInterruptMask() {
 		mState.InterruptMask.Data = InterruptMaskFromState();
 	}
+public:
 	enum class Reg_e {
 		P = 0,
 		VL,
@@ -383,6 +399,7 @@ protected:
 		}
 		throw Generic_x("Invalid register type");
 	}
+protected:
 	size_t RegSize(Reg_e aReg) {
 		switch (Reg_e(int(aReg) & int(Reg_e::BaseMask))) {
 			case Reg_e::Special:
@@ -406,22 +423,26 @@ protected:
 	}
 
 	struct StateChange_s {
-		StateChange_s(Reg_e aReg, CInt_t aVal) : Reg(aReg), Val(aVal) {};
-		StateChange_s(Reg_e aReg, CAddr_t aVal) : Reg(aReg), Val(aVal) {};
-		StateChange_s(Reg_e aReg, CAddr_t aVal1, CAddr_t aVal2) : Reg(aReg), Val(aVal1), Val2(aVal2) {};
-		StateChange_s(size_t aReg, CInt_t aVal) : Reg(Reg_e(aReg)), Val(aVal) {};
-		StateChange_s(size_t aReg, CAddr_t aVal) : Reg(Reg_e(aReg)), Val(aVal) {};
+		StateChange_s(Reg_e aReg, CInt_t aVal) : Reg(aReg), Val2(0), Val(aVal) {};
+		StateChange_s(Reg_e aReg, CAddr_t aVal) : Reg(aReg), Val2(0), Val(aVal) {};
+		StateChange_s(Reg_e aReg, CAddr_t aVal1, CAddr_t aVal2) : Reg(aReg), Val2(aVal2), Val(aVal1) {};
+		StateChange_s(size_t aReg, CInt_t aVal) : Reg(Reg_e(aReg)), Val2(0), Val(aVal) {};
+		StateChange_s(size_t aReg, CAddr_t aVal) : Reg(Reg_e(aReg)), Val2(0), Val(aVal) {};
 		Reg_e Reg;
 		CAddr_t Val2;
 		CInt_t Val;
 	};
 
 #ifndef CRAY_TURBO
-	void PushHistory(const StateChange_s &aElem) { mHistory.push_back(aElem); }
+	void PushHistory(const StateChange_s &aElem) {
+		mHistory.push_back(aElem);
+		if (mStateObserver != nullptr) mStateObserver->OnStateChange(uint32_t(aElem.Reg), aElem.Val, aElem.Val2);
+	}
 #else
 	void PushHistory(const StateChange_s &aElem) {}
 #endif
 	boost::circular_buffer<StateChange_s> mHistory;
+	StateObserver_i *mStateObserver = nullptr;
 
 	struct CpuState_s {
 		CpuState_s() {
@@ -834,6 +855,7 @@ protected:
 		RefVM_s &operator=(CInt_t aValue) {
 			LogLine_c LogLine = mParent.mLogger << setloglevel(LogLevel_SideEffects);
 			if (LogLine.good()) LogLine << SideEffectIndent << "state-change " << *this << " <== " << HexPrinter(aValue) << std::endl;
+			mParent.PushHistory(StateChange_s(Reg_e::VM, aValue));
 			mParent.mState.VM = aValue;
 			mParent.mState.VectorNotUsed = false;
 			return *this;
@@ -854,6 +876,7 @@ protected:
 		RefVL_s &operator=(uint8_t aValue) {
 			LogLine_c LogLine = mParent.mLogger << setloglevel(LogLevel_SideEffects);
 			if (LogLine.good()) LogLine << SideEffectIndent << "state-change " << *this << " <== " << DecPrinter(aValue, 0) << std::endl;
+			mParent.PushHistory(StateChange_s(Reg_e::VL, CInt_t(aValue)));
 			mParent.mState.VL = aValue;
 			return *this;
 		}

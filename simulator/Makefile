@@ -24,6 +24,8 @@ SOURCES += tap_extractor
 SOURCES += mkfs_unicos
 SOURCES += bcpio_extractor
 SOURCES += fp_test
+SOURCES += cosim
+SOURCES += cosim_selftest
 
 # The library directories (from SOURCE_LIBS in its Makefile) a directory links against. Its make
 # waits for theirs, so with -j a tool doesn't link the old (or a half-written) library while the

@@ -228,4 +228,7 @@ httpd:
 
 pdcurses:
 	$(MAKE) $(MAKECMDGOALS) -C $(SIM_BASE)/pdcurses
+
+cosim:
+	$(MAKE) $(MAKECMDGOALS) -C $(SIM_BASE)/cosim
 endif
