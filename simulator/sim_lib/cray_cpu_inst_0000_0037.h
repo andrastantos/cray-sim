@@ -150,8 +150,11 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0001(uint64_t aParcels, size_
 			if (!IsXmp() && j == 0) return 1;
 			if (mState.Mode.IsMonitorMode()) {
 				LogLine_c LogLine = mLogger << setloglevel(LogLevel_SideEffects);
-				if (LogLine.good()) LogLine << "\tXA <== " << HexPrinter(uint8_t(size_t(CAddr_t(RefAj)) >> 4), 2) << std::endl;
-				mState.ExchangePacketAddress = uint8_t(size_t(CAddr_t(RefAj)) >> 4);
+				// XA takes Aj bits 13-4 on the J90 (10 bits), 11-4 elsewhere (8 bits)
+				const uint16_t XaMask = GetMainframe().GetMachineType() == MachineTypes_e::J90 ? 0x3ff : 0xff;
+				const uint16_t NewXa = uint16_t(size_t(CAddr_t(RefAj)) >> 4) & XaMask;
+				if (LogLine.good()) LogLine << "\tXA <== " << HexPrinter(NewXa, 3) << std::endl;
+				mState.ExchangePacketAddress = NewXa;
 			}
 		}
 		return 1;

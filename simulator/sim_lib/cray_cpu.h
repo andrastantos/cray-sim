@@ -61,7 +61,7 @@ public:
 	const Mainframe_c &GetMainframe() const { return mMainframe; }
 
 	// Used by sys_task_req for logging purposes only
-	virtual uint8_t GetExchangePacketAddress() const = 0;
+	virtual uint16_t GetExchangePacketAddress() const = 0;
 
 	// Used by mainframe debug functions
 	virtual void DumpHistory() = 0;

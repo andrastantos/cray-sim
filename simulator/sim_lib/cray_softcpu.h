@@ -132,7 +132,7 @@ public:
 	virtual void GetStatus(StatusReport_c &aStatus, boost::timer::nanosecond_type aElapsedTime, bool aLongFormat) const override;
 	virtual std::string GetName() const override;
 	virtual void Dump(size_t aIdent = 0) const override;
-	virtual uint8_t GetExchangePacketAddress() const override { return mState.ExchangePacketAddress; }
+	virtual uint16_t GetExchangePacketAddress() const override { return mState.ExchangePacketAddress; }
 
 	size_t Decode(
 		CProgramAddr_t aInstAddr,
@@ -470,7 +470,7 @@ protected:
 		CInt_t          VM;                                  // 64-bit vector-mask register
 
 		// Internal state registers - these might have ISA access to them, but are not used extensively. Using human-readable names here
-		uint8_t         ExchangePacketAddress;               // exchange packet pointer
+		uint16_t        ExchangePacketAddress;               // exchange packet pointer (XA: address bits 13-4 on the J90, 11-4 elsewhere)
 		CProgramAddr_t  ProgramAddress;                      // instruction pointer
 
 		CAddr_t         InstBaseAddr;                        // instruction base-address register (TODO: this is an 18-bit register. The lower 4 bits are 0)

@@ -425,6 +425,8 @@ public:
 	CREATE_FIELD(uint8_t,                    YmpSyndrome,        1,        0,      7,     0)
 	CREATE_FIELD(CAddr_t,                 YmpReadAddress,        2,        0,      7,     0)
 	CREATE_FIELD(uint8_t,             YmpExchangeAddress,        5,        8,     15,     0)
+	// The J90's XA is 10 bits (address bits 13-4, J90 manual p. 28 and 80); the SV1's is 8
+	CREATE_FIELD(uint16_t,            J90ExchangeAddress,        5,        6,     15,     0)
 	CREATE_FIELD(uint8_t,                YmpVectorLength,        5,       16,     22,     0)
 //	Here the number of bits is actually series dependent. YEL for example has 4 bits, J90 has 6. Leaving as 8 for now as it doesn't seem to cause trouble.
 	CREATE_FIELD(uint8_t,               YmpClusterNumber,        5,       24,     31,     0)
@@ -447,7 +449,6 @@ public:
 	CREATE_UNIFIED_FIELD(uint8_t, ProcessorNumber)
 	CREATE_UNIFIED_FIELD(uint8_t, Syndrome)
 	CREATE_UNIFIED_FIELD(CProgramAddr_t, ProgramAddress)
-	CREATE_UNIFIED_FIELD(uint8_t, ExchangeAddress)
 	CREATE_UNIFIED_FIELD(uint8_t, VectorLength)
 	CREATE_UNIFIED_FIELD(uint8_t, ClusterNumber)
 	CREATE_UNIFIED_FIELD(uint8_t, VectorNotUsed)
@@ -456,6 +457,16 @@ public:
 	CREATE_UNIFIED_FIELD(CAddr_t, DataBaseAddr)
 	CREATE_UNIFIED_FIELD(CAddr_t, DataLimitAddr)
 	#undef CREATE_UNIFIED_FIELD
+	uint16_t GetExchangeAddress() const {
+		if (IsXmp(mMachineType)) return GetXmpExchangeAddress();
+		if (mMachineType == MachineTypes_e::J90) return GetJ90ExchangeAddress();
+		return GetYmpExchangeAddress();
+	}
+	void SetExchangeAddress(uint16_t aValue) {
+		if (IsXmp(mMachineType)) SetXmpExchangeAddress(uint8_t(aValue));
+		else if (mMachineType == MachineTypes_e::J90) SetJ90ExchangeAddress(aValue);
+		else SetYmpExchangeAddress(uint8_t(aValue));
+	}
 
 	Mode_c GetMode() const {
 		if (IsXmp(mMachineType)) {
