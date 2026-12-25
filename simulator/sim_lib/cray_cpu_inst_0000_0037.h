@@ -315,6 +315,26 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0001(uint64_t aParcels, size_
 			}
 			return 1;
 		case 1: // multiple
+			if (GetMainframe().GetMachineType() == MachineTypes_e::J90) {
+				// J90 maintenance functions (J90 manual p. 179-181, 207; no CAL syntax). This design has no ECC, so
+				// they have nothing to act on: no-ops, which is also what they are outside monitor mode or when the
+				// maintenance-mode configuration bit is clear. 001531, 001561 and 001571 are not defined.
+				const char *Name = nullptr;
+				const char *Explanation = nullptr;
+				switch (j) {
+				case 0: Name = "DEC A"; Explanation = "Disable port A error correction (no CAL support, no-op without ECC)"; break;
+				case 1: Name = "DEC B"; Explanation = "Disable port B error correction (no CAL support, no-op without ECC)"; break;
+				case 2: Name = "DEC D"; Explanation = "Disable port D I/O error correction (no CAL support, no-op without ECC)"; break;
+				case 4: Name = "RCB"; Explanation = "Replace check bits with data bits on writes, data with check bits on reads (no CAL support, no-op without ECC)"; break;
+				case 5: Name = "RCBV"; Explanation = "Make 1771jk a strided store writing Vk bits 0-7 as check bits (no CAL support, no-op without ECC)"; break;
+				default: CRAY_UNKNOWN
+				}
+				if (!aDoExecute) {
+					aDisassembly << Name;
+					aExplanation << Explanation;
+				}
+				return 1;
+			}
 			switch (j) {
 			case 0:  // MRM
 				if (!IsXmp()) CRAY_UNKNOWN
