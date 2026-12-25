@@ -739,19 +739,18 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0174(uint64_t aParcels, size_
 	case 6: // Vi Vj*BMM^T
 		if (IsSV1()) {
 			if (!aDoExecute) {
-				aDisassembly << RefViTarget << " " << RefVj << " * BMM^T";
-				aExplanation << "Bit-matrix product";
+				aDisassembly << RefViTarget << " " << RefVj << "*BT";
+				aExplanation << "Transmit the bit-matrix product of (" << RefVj << " elements) and transpose of (BMM) to " << RefViTarget << " elements";
 			}
 			if (aDoExecute) {
 				CRAY_UNDOCUMENTED_FLOW_THROUGH(mState.Mode.IsSv1BitMatrixLoaded());
 				CRAY_ASSERT(RefVL <= cVecSize);
-				for (int j = 0; j < mState.VL; ++j) {
-					CInt_t Result = 0;
-					for (int i = 0; i < mState.VL; ++i) {
-						Result ^= RefSj & RefBM[i];
-					}
-					mState.V[i][j] = Result;
+				// Each element is a scalar product (SV1 manual p. 150-153); a temporary keeps i == j correct
+				CVec_t Result = mState.V[i];
+				for (size_t Idx = 0; Idx < mState.VL; ++Idx) {
+					Result[Idx] = BitMatrixProduct(mState.V[j][Idx]);
 				}
+				mState.V[i] = Result;
 				RefVi.LogState();
 				mState.VectorNotUsed = false;
 			}
