@@ -1125,7 +1125,8 @@ int main(int argc, const char* argv[])
 			RetVal = 1;
 		}
 
-		if ((!Terminate || RetVal != 0) && WaitOnTermination) {
+		// No key can arrive in daemon mode (there's no curses session), so getch() would spin forever
+		if ((!Terminate || RetVal != 0) && WaitOnTermination && !DaemonMode) {
 			std::cout << "Press any key to terminate application" << std::endl;
 			while (getch() == ERR);
 		}
@@ -1141,7 +1142,7 @@ int main(int argc, const char* argv[])
 		RootLogger << setloglevel(LogLevel_Always) << Ex.what() << std::endl;
 		std::cout << "Execption during execution:" << std::endl;
 		std::cout << Ex.what() << std::endl;
-		if (WaitOnTermination) {
+		if (WaitOnTermination && !DaemonMode) {
 			std::cout << "Press any key to terminate application" << std::endl;
 			while (getch() == ERR);
 		}
