@@ -433,6 +433,7 @@ protected:
 			VL = 0;
 			VM = 0;
 			ExchangePacketAddress = 0;
+			EnableCacheInvalidate = false;
 			ProgramAddress = 0;
 			InstBaseAddr = 0;
 			InstLimitAddr = 0;
@@ -471,6 +472,7 @@ protected:
 
 		// Internal state registers - these might have ISA access to them, but are not used extensively. Using human-readable names here
 		uint16_t        ExchangePacketAddress;               // exchange packet pointer (XA: address bits 13-4 on the J90, 11-4 elsewhere)
+		bool            EnableCacheInvalidate;               // ECI (J90/SV1, exchange word 7): test-and-set invalidates the cache. cray-sim has no cache; kept for the state only
 		CProgramAddr_t  ProgramAddress;                      // instruction pointer
 
 		CAddr_t         InstBaseAddr;                        // instruction base-address register (TODO: this is an 18-bit register. The lower 4 bits are 0)

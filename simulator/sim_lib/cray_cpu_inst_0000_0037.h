@@ -577,14 +577,19 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0002(uint64_t aParcels, size_
 				aBreakBurst = true;
 			}
 			return 1;
-			// NOTE: these are cache-control and memory-ordering instructions and as such are not simulated
+			// 002703-002707 are SV1e/SV1ex instructions (SV1 manual p. 20, 206). They're accepted on the J90 too: the FPGA's
+			// J90 follows the SV1 cache contract, ECI included. cray-sim has no cache, so only the ECI state is modeled;
+			// the port holds are no-ops.
 		case 003: // ETSI
 			if (IsJ90OrSV1()) {
 				if (!aDoExecute) {
 					aDisassembly << "ETSI";
-					aExplanation << "Enable Test and Set Validate";
+					aExplanation << "Enable test-and-set invalidate (set ECI)";
 				}
 				if (aDoExecute) {
+					mState.EnableCacheInvalidate = true;
+					LogLine_c LogLine = mLogger << setloglevel(LogLevel_SideEffects);
+					if (LogLine.good()) LogLine << SideEffectIndent << "state-change ECI <== 1" << std::endl;
 				}
 			}
 			else CRAY_UNKNOWN;
@@ -603,7 +608,7 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0002(uint64_t aParcels, size_
 		case 005: // CPB
 			if (IsJ90OrSV1()) {
 				if (!aDoExecute) {
-					aDisassembly << "CPB";
+					aDisassembly << "CPR";
 					aExplanation << "Hold if Port A or B is busy";
 				}
 				if (aDoExecute) {
@@ -626,9 +631,12 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0002(uint64_t aParcels, size_
 			if (IsJ90OrSV1()) {
 				if (!aDoExecute) {
 					aDisassembly << "DTSI";
-					aExplanation << "Enable Test and Set Validate";
+					aExplanation << "Disable test-and-set invalidate (clear ECI)";
 				}
 				if (aDoExecute) {
+					mState.EnableCacheInvalidate = false;
+					LogLine_c LogLine = mLogger << setloglevel(LogLevel_SideEffects);
+					if (LogLine.good()) LogLine << SideEffectIndent << "state-change ECI <== 0" << std::endl;
 					aBreakBurst = true;
 				}
 			}

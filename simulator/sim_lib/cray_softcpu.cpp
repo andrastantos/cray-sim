@@ -181,6 +181,7 @@ ExchangePacket_c SoftCpu_c::CreateExchangePacket() {
 	RetVal.SetDataLimitAddr(mState.DataLimitAddr);
 	RetVal.SetMode(mState.Mode);
 	RetVal.SetEnableSecondVectorLogical(mState.EnableSecondVectorLogical ? 1 : 0);
+	if (IsJ90OrSV1()) RetVal.SetYmpEnableCacheInvalidate(mState.EnableCacheInvalidate ? 1 : 0);
 
 	// Save only unmasked interrupt sources
 	uint16_t FlagsSnapshot = mState.Flags.Get();
@@ -226,6 +227,7 @@ void SoftCpu_c::RestoreFromExchangePacket(const ExchangePacket_c &aEP) {
 	// TODO: figure out if this is correct. I believe, this bit should be set after every exchange, and cleared if there was any vector instruction executed since the last exchange.
 	mState.VectorNotUsed = true; // aEP.GetVectorNotUsed() != 0;
 	mState.EnableSecondVectorLogical = aEP.GetEnableSecondVectorLogical() != 0;
+	mState.EnableCacheInvalidate = IsJ90OrSV1() ? aEP.GetYmpEnableCacheInvalidate() != 0 : false;
 	mState.ExchangePacketAddress = aEP.GetExchangeAddress();
 	mState.VL = aEP.GetVectorLength();
 	mState.XmpEnhancedAddressingMode = IsXmp() ? aEP.GetXmpEnhancedAddressingMode() != 0 : false;

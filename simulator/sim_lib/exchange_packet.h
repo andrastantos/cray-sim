@@ -432,6 +432,8 @@ public:
 	CREATE_FIELD(uint8_t,               YmpClusterNumber,        5,       24,     31,     0)
 	CREATE_FIELD(uint8_t,               YmpVectorNotUsed,        6,        0,      0,     0)
 	CREATE_FIELD(uint8_t,               YmpProcessorType,        7,        0,      1,     0)
+	// Enable Cache Invalidate (ECI): word 7, bit 34 (SV1 manual p. 23); set by ETSI, cleared by DTSI
+	CREATE_FIELD(uint8_t,         YmpEnableCacheInvalidate,        7,       29,     29,     0)
 	CREATE_PROT_FIELD(                   YmpInstBaseAddr,        1)
 	CREATE_PROT_FIELD(                  YmpInstLimitAddr,        2)
 	CREATE_PROT_FIELD(                   YmpDataBaseAddr,        3)
