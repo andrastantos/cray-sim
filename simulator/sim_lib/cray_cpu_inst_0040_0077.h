@@ -712,9 +712,9 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0073(uint64_t aParcels, size_
 					aExplanation << "Increment the current performance counter (low or high-part) pointed by PFPTR";
 				}
 				else {
-					aDisassembly << "PFC++ - low";
-					aExplanation << "Increment the current performance counter (low-part) pointed by PFPTR";
-
+					// J90 manual p. 110, 256: adds 4000020000000 (octal), i.e. ones at bits 22 and 38, then advances the pointer
+					aDisassembly << "PFC++ - high";
+					aExplanation << "Increment the upper part of the current performance counter (pointed by PFPTR), then advance PFPTR";
 				}
 			}
 			if (aDoExecute) {
@@ -745,11 +745,12 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0073(uint64_t aParcels, size_
 			return 1;
 		case 5: // Gets defined in C90
 			CRAY_UNKNOWN;
-		case 6: // Increment perf counter (higher)
+		case 6: // Increment perf counter (lower)
 			if (!IsXmp()) {
 				if (!aDoExecute) {
-					aDisassembly << "PFC++ - high";
-					aExplanation << "Increment the current performance counter (high-part) pointed by PFPTR";
+					// J90 manual p. 110, 256: adds 1 at bit 0; the carry stops at bit 15
+					aDisassembly << "PFC++ - low";
+					aExplanation << "Increment the lower part of the current performance counter (pointed by PFPTR)";
 				}
 				if (aDoExecute) {
 					if (mState.Mode.IsMonitorMode()) {
