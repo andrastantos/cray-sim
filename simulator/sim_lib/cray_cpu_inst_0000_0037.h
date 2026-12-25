@@ -139,15 +139,23 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0001(uint64_t aParcels, size_
 	case 3: // XA Aj
 		if (!aDoExecute) {
 			if (!IsXmp() && j == 0) {
-				aDisassembly << "PASS ";
-				aExplanation << "";
+				// J90 and SV1: j = 0 clears XA (J90 manual p. 201)
+				aDisassembly << "XA 0";
+				aExplanation << "Clear the Exchange Address register";
 				return 1;
 			}
 			aDisassembly << "XA " << RefAj;
 			aExplanation << "Load the Exchange Address register";
 		}
 		if (aDoExecute) {
-			if (!IsXmp() && j == 0) return 1;
+			if (!IsXmp() && j == 0) {
+				if (mState.Mode.IsMonitorMode()) {
+					LogLine_c LogLine = mLogger << setloglevel(LogLevel_SideEffects);
+					if (LogLine.good()) LogLine << "\tXA <== " << HexPrinter(uint16_t(0), 3) << std::endl;
+					mState.ExchangePacketAddress = 0;
+				}
+				return 1;
+			}
 			if (mState.Mode.IsMonitorMode()) {
 				LogLine_c LogLine = mLogger << setloglevel(LogLevel_SideEffects);
 				// XA takes Aj bits 13-4 on the J90 (10 bits), 11-4 elsewhere (8 bits)
