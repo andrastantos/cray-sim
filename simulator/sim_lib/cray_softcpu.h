@@ -790,6 +790,18 @@ protected:
 	};
 
 	#define RefBM RefBM_s(*this)
+
+	// SV1 bit-matrix product of aA and the transpose of BMM (SV1 manual p. 150-153): result bit (63-m) is the parity
+	// of (aA AND BMM row m), for all 64 rows (1740j4 zeroes the rows at and above VL, so they contribute nothing).
+	CInt_t BitMatrixProduct(CInt_t aA) const {
+		CInt_t Result = 0;
+		for (size_t m = 0; m < 64; ++m) {
+			uint64_t Bits = uint64_t(aA & mState.BitMatrix[m]);
+			Bits ^= Bits >> 32; Bits ^= Bits >> 16; Bits ^= Bits >> 8; Bits ^= Bits >> 4; Bits ^= Bits >> 2; Bits ^= Bits >> 1;
+			if (Bits & 1) Result |= CInt_t(1) << (63 - m);
+		}
+		return Result;
+	}
 	struct RefBM_s : public FieldFormatter_i {
 		RefBM_s(SoftCpu_c &aParent):
 			mParent(aParent)

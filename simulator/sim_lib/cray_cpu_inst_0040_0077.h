@@ -510,15 +510,11 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0070(uint64_t aParcels, size_
 		if (IsSV1()) {
 			if (!aDoExecute) {
 				aDisassembly << RefSiTarget << " " << RefSj << " * BT";
-				aExplanation << "Transmit the bit-matrix product of (Sj ) and transpose of (BMM) to Si. *********** UNIMPLEMENTED FOR NOW ***********";
+				aExplanation << "Transmit the bit-matrix product of (" << RefSj << ") and transpose of (BMM) to " << RefSiTarget;
 			}
 			if (aDoExecute) {
 				CRAY_UNDOCUMENTED_FLOW_THROUGH(mState.Mode.IsSv1BitMatrixLoaded());
-				CInt_t Result = 0;
-				for (int i = 0; i < mState.VL; ++i) {
-					Result ^= RefSj & RefBM[i];
-				}
-				RefSiTarget = Result;
+				RefSiTarget = BitMatrixProduct(RefSj);
 			}
 		}
 		else {
