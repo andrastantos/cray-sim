@@ -395,8 +395,11 @@ CInt_t SoftCpu_c::GetSR(size_t aSrIdx) {
 			RetVal = SetBits(RetVal, 50, 50, mState.Mode.IsFloatingPointErrorMode() ? 1 : 0);
 			RetVal = SetBits(RetVal, 49, 49, mState.Mode.IsOperandRangeErrorMode() ? 1 : 0);
 			RetVal = SetBits(RetVal, 48, 48, mState.Mode.IsBidirectionalMemoryMode() ? 1 : 0);
-			RetVal = SetBits(RetVal, 44, 40, mCpuId);
-			RetVal = SetBits(RetVal, 37, 32, mState.Cluster);
+			// On the J90 and SV1, PN and CLN read as 0 outside monitor mode (J90 manual p. 104-105)
+			if (!IsJ90OrSV1() || mState.Mode.IsMonitorMode()) {
+				RetVal = SetBits(RetVal, 44, 40, mCpuId);
+				RetVal = SetBits(RetVal, 37, 32, mState.Cluster);
+			}
 			if (IsJ90OrSV1()) {
 				// 073i01 sets the low-order 32 bits to ones (J90 and SV1 manuals)
 				RetVal = SetBits(RetVal, 31, 0, 0xffffffffULL);
