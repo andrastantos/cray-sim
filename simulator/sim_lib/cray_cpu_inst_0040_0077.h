@@ -866,7 +866,7 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0077(uint64_t aParcels, size_
 	}
 	if (aDoExecute) {
 		mState.V[i][CAddr_t(RefAk) % cVecSize] = RefSj;
-		RefVi.LogState();
+		RefVi.LogState(nullptr, CAddr_t(RefAk) % cVecSize, 1);
 		mState.VectorNotUsed = false;
 	}
 	return 1;

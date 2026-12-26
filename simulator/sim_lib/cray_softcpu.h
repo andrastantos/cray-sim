@@ -784,7 +784,10 @@ protected:
 			mRegIdx(aRegIdx),
 			mParent(aParent)
 		{}
-		void LogState(const char *aPrefix = nullptr) {
+		// Logs the register. aPrefix is "input" for a source operand; nullptr for a write, which goes into the history
+		// for the elements written: aFirst to aFirst + aCount - 1, by default 0 to VL - 1, what every vector
+		// instruction but 077ijk (one element) writes.
+		void LogState(const char *aPrefix = nullptr, size_t aFirst = 0, size_t aCount = size_t(-1)) {
 			LogLine_c LogLine = mParent.mLogger << setloglevel(LogLevel_SideEffects);
 			if (LogLine.good()) {
 				LogLine << SideEffectIndent << (aPrefix == nullptr ? "state-change " : aPrefix) << *this << " <== (";
@@ -793,7 +796,9 @@ protected:
 			}
 			mParent.UpdateLoadUseStats(mParent.mState.VLastChange[mRegIdx]);
 			mParent.mState.VLastChange[mRegIdx] = mParent.mCycleCount;
-			for (size_t i = 0; i < mParent.mState.V[mRegIdx].size(); ++i) {
+			if (aPrefix != nullptr) return;   // a source operand: nothing changed
+			if (aCount == size_t(-1)) aCount = size_t(mParent.mState.VL);
+			for (size_t i = aFirst; i < aFirst + aCount && i < mParent.mState.V[mRegIdx].size(); ++i) {
 				mParent.PushHistory(StateChange_s(int(Reg_e::VBase) + mRegIdx * 64 + i, mParent.mState.V[mRegIdx][i]));
 			}
 		}
