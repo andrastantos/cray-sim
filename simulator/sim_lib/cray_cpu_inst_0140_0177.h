@@ -297,10 +297,12 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0153(uint64_t aParcels, size_
 	if (aDoExecute) {
 		RefVj.LogState("input");
 		CRAY_ASSERT(RefVL <= cVecSize);
-		mState.V[i][0] = DoubleShiftRight(CInt_t(0), mState.V[j][0], RefAk);
-		for (size_t Idx = 1; Idx < mState.VL; ++Idx) {
+		// Work down from the last element, so that with i = j each element is read before it is overwritten
+		// (HR-0097 B pp. 5-73, 5-74; CSM-0301-0B0 pp. 274, 275).
+		for (size_t Idx = mState.VL; Idx-- > 1; ) {
 			mState.V[i][Idx] = DoubleShiftRight(mState.V[j][Idx - 1], mState.V[j][Idx], RefAk);
 		}
+		mState.V[i][0] = DoubleShiftRight(CInt_t(0), mState.V[j][0], RefAk);
 		RefVi.LogState();
 		mState.VectorNotUsed = false;
 	}
