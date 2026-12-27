@@ -173,7 +173,9 @@ void SimIopEConsole_c::HandleIosEPacket(IopEPacket_c &aPacket) {
 	uint8_t Dev = uint8_t(GetBits(aPacket.Data(0), DevRange));
 	uint8_t Flags = uint8_t(GetBits(aPacket.Data(0), FlagsRange));
 	mSeqZReceived = uint8_t(GetBits(aPacket.Data(0), SeqRange));
-	mSeqZSent = uint8_t(GetBits(aPacket.Data(0), AckRange)); // TODO: how to deal with lost packets? Apparently UNICOS doesn't care about all of our ACKs, and doesn't always increment it's own ACK. In fact, things break if we don't just keep adding 1 to the last ACK-ed packet as our SEQ. So that's what we're doing for now...
+	mSeqZSent = uint8_t(GetBits(aPacket.Data(0), AckRange));
+	if (mInputUnacked && uint8_t(mSeqZSent - mInputSeq) < 128) mInputUnacked = false; // our input packet is acknowledged
+	// TODO: how to deal with lost packets? Apparently UNICOS doesn't care about all of our ACKs, and doesn't always increment it's own ACK. In fact, things break if we don't just keep adding 1 to the last ACK-ed packet as our SEQ. So that's what we're doing for now...
 
 	IopEPacket_c Response = mParent.GenerateResponse(aPacket);
 
@@ -229,6 +231,7 @@ void SimIopEConsole_c::HandleIosEPacket(IopEPacket_c &aPacket) {
 bool SimIopEConsole_c::ReceiveHandlerDetail() {
 	using namespace IosEZPacket_n;
 
+	if (mInputUnacked && std::chrono::steady_clock::now() - mInputSentAt < mInputAckTimeout) return false; // see mInputUnacked
 	// TODO: send as many chars in one message as possible
 	IopEPacket_c Response;
 	Response.SetSize(2);
@@ -267,7 +270,10 @@ bool SimIopEConsole_c::ReceiveHandlerDetail() {
 	memcpy(&Response.Data(1), &Str[0], Str.size());
 	Response.Data(1) = SwapBytes(Response.Data(1));
 	mParent.SendPacket(Response);
-	return true;
+	mInputSeq = uint8_t(mSeqZSent + 1);
+	mInputUnacked = true;
+	mInputSentAt = std::chrono::steady_clock::now();
+	return false; // further input waits for the ACK
 }
 
 void SimIopEConsole_c::SendHandlerDetail() {

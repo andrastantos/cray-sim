@@ -5,6 +5,8 @@
 #ifndef __SIM_IOP_CON_H__
 #define __SIM_IOP_CON_H__
 
+#include <chrono>
+
 #include <boost/asio.hpp>
 #include "utils.h"
 #include "cray_types.h"
@@ -136,6 +138,15 @@ public:
 protected:
 	uint8_t mSeqZSent;
 	uint8_t mSeqZReceived;
+	// Input flow control. Each input packet carries SEQ = last ACK + 1, so a second packet sent
+	// before UNICOS acknowledges the first repeats its SEQ and UNICOS drops it as a duplicate:
+	// typed-ahead or pasted text lost everything after the first packet's 7 characters. Hold
+	// further input until the ACK arrives, or for mInputAckTimeout at most; then it is sent with
+	// the same SEQ again, as before. ACKs can take half a second on a slow host.
+	bool mInputUnacked = false;
+	uint8_t mInputSeq = 0;
+	std::chrono::steady_clock::time_point mInputSentAt;
+	std::chrono::milliseconds mInputAckTimeout{2000};
 	bool mHadEscape;
 	std::string mReceivedStr;
 
@@ -145,6 +156,7 @@ protected:
 	virtual void ResetDetail() override {
 		mSeqZSent = 0;
 		mSeqZReceived = 0;
+		mInputUnacked = false;
 	}
 
 	void SendTransmitAck();
