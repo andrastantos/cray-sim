@@ -641,6 +641,9 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0072(uint64_t aParcels, size_
 				RefSi = RetVal;
 				aBreakBurst = true;
 			}
+			else {
+				RefSi = CInt_t(0); // No cluster: reads give 0 (HR-0097 B pp. 5-12 and 5-61; CSM-0301-0B0 p. 254)
+			}
 		}
 		return 1;
 	case 3: // Si STj
@@ -651,6 +654,9 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0072(uint64_t aParcels, size_
 			if (mState.Cluster > 0) {
 				RefSi = RefSTj;
 				aBreakBurst = true;
+			}
+			else {
+				RefSi = CInt_t(0); // No cluster, as for SM above
 			}
 		}
 		return 1;
