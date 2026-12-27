@@ -229,7 +229,9 @@ void SoftCpu_c::RestoreFromExchangePacket(const ExchangePacket_c &aEP) {
 	mState.EnableSecondVectorLogical = aEP.GetEnableSecondVectorLogical() != 0;
 	mState.EnableCacheInvalidate = IsJ90OrSV1() ? aEP.GetYmpEnableCacheInvalidate() != 0 : false;
 	mState.ExchangePacketAddress = aEP.GetExchangeAddress();
-	mState.VL = aEP.GetVectorLength();
+	// As for VL Ak: the low 6 bits, with 0 meaning 64 (HR-0097 B p. 4-13; CSM-0301-0B0 p. 142)
+	mState.VL = aEP.GetVectorLength() & 0x3f;
+	if (mState.VL == 0) mState.VL = 64;
 	mState.XmpEnhancedAddressingMode = IsXmp() ? aEP.GetXmpEnhancedAddressingMode() != 0 : false;
 	mState.DataBaseAddr = aEP.GetDataBaseAddr();
 	if (IsXmp()) {
