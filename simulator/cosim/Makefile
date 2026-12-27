@@ -13,6 +13,7 @@ TARGET_TYPE = LIBRARY
 SOURCES =
 SOURCES += cosim.cpp
 SOURCES += ddr_model.cpp
+SOURCES += ddr_contract.cpp
 
 SOURCE_LIBS =
 

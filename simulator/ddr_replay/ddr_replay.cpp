@@ -1,19 +1,29 @@
 // Replays traces recorded by cray-ng's Python DDR controller model (rtl/ddr_model_tb.py --trace)
 // against the C++ port (cosim/ddr_model.h), and checks that it gives the same outputs at every
-// edge, the same protocol error at the same edge, and the same counters at the end.
+// edge, the same protocol error at the same edge, and the same counters at the end. It also runs
+// the C++ contract checker (cosim/ddr_contract.h) on the same pins and requires the same counts
+// and errors as the Python checker.
 //
-// Usage: ddr_replay TRACE...
+// Usage: ddr_replay [--checker-only] TRACE...
 // Exit status 0 if every trace matches. Prints the first difference of each one that doesn't.
+//
+// --checker-only: don't compare the outputs. For traces from a deliberately broken Python model
+// (tests/ddr_replay/run.py) that returns wrong read data but writes memory as usual: the C++
+// model then still holds the same memory, and the checkers must report the same errors. The
+// checker always sees the recorded outputs, so in normal mode too.
 //
 // Trace format (one line each, values in hex, x for unknown):
 //   ddr_trace 1 name=value ...   the model's settings (ddr_model.py, trace_header)
 //   R <inputs> | <outputs>        a rising edge with reset asserted
 //   C <inputs> | <outputs>        a rising edge
 //   E <inputs> | <message>        a rising edge at which the model stopped with a protocol error
+//   K reads= fences= stale= errors=  the Python contract checker's counts (ddr_model_tb.py)
+//   KE <message>                  one of its errors, in order
 //   S ...                         the counters at the end (ddr_model.py, trace_summary)
 // Inputs: per port read write address burstcount beginbursttransfer writedata byteenable.
 // Outputs: cal_success, then per port waitrequest_n readdatavalid readdata.
 
+#include "ddr_contract.h"
 #include "ddr_model.h"
 #include <fstream>
 #include <iostream>
@@ -140,6 +150,19 @@ std::vector<DdrAvalonIn_s> ParseInputs(const std::string &aBody, unsigned aPorts
 	return In;
 }
 
+// The recorded outputs: cal_success, then per port waitrequest_n readdatavalid readdata
+std::vector<DdrAvalonOut_s> ParseOutputs(const std::string &aText, unsigned aPorts) {
+	std::istringstream s(aText);
+	std::string t[3];
+	if (!(s >> t[0])) throw Fail_x("no outputs");
+	std::vector<DdrAvalonOut_s> Out(aPorts);
+	for (auto &o : Out) {
+		for (auto &x : t) if (!(s >> x)) throw Fail_x("too few outputs");
+		o.WaitRequestN = Word(t[0]); o.ReadDataValid = Word(t[1]); o.ReadData = Word(t[2]);
+	}
+	return Out;
+}
+
 std::string Outputs(const DdrModel_c &aModel) {
 	std::string s = Text(aModel.GetCalSuccess());
 	for (const auto &o : aModel.GetOutputs()) s += " " + Text(o.WaitRequestN) + " " + Text(o.ReadDataValid) + " " + Text(o.ReadData);
@@ -147,13 +170,25 @@ std::string Outputs(const DdrModel_c &aModel) {
 }
 
 // Returns the number of edges replayed; throws Fail_x on the first difference
-size_t Replay(const std::string &aPath) {
+size_t Replay(const std::string &aPath, bool aCheckerOnly) {
 	std::ifstream f(aPath);
 	if (!f) throw Fail_x("can't open the trace");
 	std::string Line;
 	if (!std::getline(f, Line)) throw Fail_x("empty trace");
 	DdrConfig_s Cfg = ParseHeader(Line);
 	DdrModel_c Model(Cfg);
+	DdrContract_c Contract(Cfg.NumPorts, [&Model](uint64_t aAddr) { return Model.Peek(aAddr); });
+	std::vector<DdrAvalonOut_s> LastOut(Cfg.NumPorts);   // the outputs recorded at the previous edge
+	int64_t CheckEdge = 0;          // edges after reset, numbered as the Python test bench's Runner does
+	bool CheckerDone = false;
+	size_t KErrors = 0;
+	// The Runner samples the ports for the edge after its last one before it stops, so its checker
+	// sees the last outputs once more (with no new request), unless the model stopped on an error
+	auto FinishChecker = [&](bool aEnded) {
+		if (CheckerDone) return;
+		CheckerDone = true;
+		if (!aEnded) Contract.Edge(++CheckEdge, std::vector<DdrAvalonIn_s>(Cfg.NumPorts, DdrAvalonIn_s()), LastOut);
+	};
 	size_t LineNo = 1, Edges = 0;
 	bool Ended = false, Summary = false;
 	while (std::getline(f, Line)) {
@@ -162,6 +197,19 @@ size_t Replay(const std::string &aPath) {
 		if (Line.size() < 2) throw At("short line");
 		char Kind = Line[0];
 		if (Summary) throw At("a line after the summary");
+		if (Line.compare(0, 2, "K ") == 0) {
+			FinishChecker(Ended);
+			std::string Got = Contract.Summary();
+			if (Got != Line) throw At("contract checker counts differ\n  python: " + Line + "\n  c++:    " + Got);
+			continue;
+		}
+		if (Line.compare(0, 3, "KE ") == 0) {
+			FinishChecker(Ended);
+			if (KErrors >= Contract.Errors().size()) throw At("the Python checker has more errors: " + Line.substr(3));
+			if (Contract.Errors()[KErrors] != Line.substr(3)) throw At("contract checker errors differ\n  python: " + Line.substr(3) + "\n  c++:    " + Contract.Errors()[KErrors]);
+			++KErrors;
+			continue;
+		}
 		if (Kind == 'S') {
 			std::string Got = Model.TraceSummary();
 			if (Got != Line) throw At("counters differ\n  python: " + Line + "\n  c++:    " + Got);
@@ -172,6 +220,7 @@ size_t Replay(const std::string &aPath) {
 		std::string Rest;
 		std::vector<DdrAvalonIn_s> In = ParseInputs(Line.substr(2), Cfg.NumPorts, Rest);
 		++Edges;
+		if (Kind == 'C' || Kind == 'E') Contract.Edge(++CheckEdge, In, LastOut);
 		if (Kind == 'R' || Kind == 'C') {
 			try {
 				Model.Cycle(Kind == 'R', In);
@@ -179,7 +228,8 @@ size_t Replay(const std::string &aPath) {
 				throw At(std::string("the C++ model stopped with: ") + e.what());
 			}
 			std::string Got = Outputs(Model);
-			if (Got != Rest) throw At("outputs differ\n  python: " + Rest + "\n  c++:    " + Got);
+			if (!aCheckerOnly && Got != Rest) throw At("outputs differ\n  python: " + Rest + "\n  c++:    " + Got);
+			LastOut = ParseOutputs(Rest, Cfg.NumPorts);
 		} else if (Kind == 'E') {
 			try {
 				Model.Cycle(false, In);
@@ -200,14 +250,20 @@ size_t Replay(const std::string &aPath) {
 }   // namespace
 
 int main(int argc, char **argv) {
-	if (argc < 2) {
-		std::cerr << "Usage: ddr_replay TRACE...\n";
+	int First = 1;
+	bool CheckerOnly = false;
+	if (argc > 1 && std::string(argv[1]) == "--checker-only") {
+		CheckerOnly = true;
+		First = 2;
+	}
+	if (argc <= First) {
+		std::cerr << "Usage: ddr_replay [--checker-only] TRACE...\n";
 		return 2;
 	}
 	int Failed = 0;
-	for (int i = 1; i < argc; ++i) {
+	for (int i = First; i < argc; ++i) {
 		try {
-			size_t Edges = Replay(argv[i]);
+			size_t Edges = Replay(argv[i], CheckerOnly);
 			std::cout << "PASS " << argv[i] << " (" << Edges << " edges)\n";
 		} catch (const std::exception &e) {
 			std::cout << "FAIL " << argv[i] << ": " << e.what() << "\n";
