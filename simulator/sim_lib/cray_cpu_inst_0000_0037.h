@@ -542,6 +542,8 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0002(uint64_t aParcels, size_
 			CalcInterruptMask();
 		}
 		return 1;
+	// BDM = 1 means bidirectional memory transfers are enabled: EBM sets it, DBM clears it (HR-0097 B pp. 3-9,
+	// 3-10, 5-16 and 5-60; CMM-0431 p. 3-12).
 	case 5: // DBM
 		if (!aDoExecute) {
 			aDisassembly << "DBM";
@@ -549,7 +551,7 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0002(uint64_t aParcels, size_
 		}
 		if (aDoExecute) {
 			CRAY_UNDOCUMENTED_FLOW_THROUGH(jk == 000);
-			mState.Mode.SetBidirectionalMemoryMode(true);
+			mState.Mode.SetBidirectionalMemoryMode(false);
 			CalcInterruptMask();
 		}
 		return 1;
@@ -560,7 +562,7 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0002(uint64_t aParcels, size_
 		}
 		if (aDoExecute) {
 			CRAY_UNDOCUMENTED_FLOW_THROUGH(jk == 000);
-			mState.Mode.SetBidirectionalMemoryMode(false);
+			mState.Mode.SetBidirectionalMemoryMode(true);
 			CalcInterruptMask();
 		}
 		return 1;
