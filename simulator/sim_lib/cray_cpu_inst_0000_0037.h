@@ -544,28 +544,41 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0002(uint64_t aParcels, size_
 		return 1;
 	// BDM = 1 means bidirectional memory transfers are enabled: EBM sets it, DBM clears it (HR-0097 B pp. 3-9,
 	// 3-10, 5-16 and 5-60; CMM-0431 p. 3-12).
+	// The CRAY EL has two more mode bits set and cleared from this group (HR-04027 pp. 2-31, 2-32 and 2-60; bits in
+	// CMM-0431-0B0 figure 2-6): jk = 04 for concurrent block write (DCBW 002504, ECBW 002604; HR-04027 misprints
+	// DCBW as 002404) and jk = 06 for scalar and block overlap (DSBO 002506, ESBO 002606). The simulator's memory
+	// is strictly ordered, so like BDM they only change the mode bits a program sees.
 	case 5: // DBM
-		if (!aDoExecute) {
-			aDisassembly << "DBM";
-			aExplanation << "Disable bidirectional memory transfers";
-		}
-		if (aDoExecute) {
-			CRAY_UNDOCUMENTED_FLOW_THROUGH(jk == 000);
-			mState.Mode.SetBidirectionalMemoryMode(false);
-			CalcInterruptMask();
-		}
-		return 1;
 	case 6: // EBM
-		if (!aDoExecute) {
-			aDisassembly << "EBM";
-			aExplanation << "Enable bidirectional memory transfers";
+		{
+			bool Enable = i == 6;
+			if (IsYel() && jk == 004) {
+				if (!aDoExecute) {
+					aDisassembly << (Enable ? "ECBW" : "DCBW");
+					aExplanation << (Enable ? "Enable" : "Disable") << " concurrent block write";
+				}
+				if (aDoExecute) mState.Mode.SetElConcurrentBlockWrite(Enable);
+				return 1;
+			}
+			if (IsYel() && jk == 006) {
+				if (!aDoExecute) {
+					aDisassembly << (Enable ? "ESBO" : "DSBO");
+					aExplanation << (Enable ? "Enable" : "Disable") << " scalar and block overlap";
+				}
+				if (aDoExecute) mState.Mode.SetElScalarBlockOverlap(Enable);
+				return 1;
+			}
+			if (!aDoExecute) {
+				aDisassembly << (Enable ? "EBM" : "DBM");
+				aExplanation << (Enable ? "Enable" : "Disable") << " bidirectional memory transfers";
+			}
+			if (aDoExecute) {
+				CRAY_UNDOCUMENTED_FLOW_THROUGH(jk == 000);
+				mState.Mode.SetBidirectionalMemoryMode(Enable);
+				CalcInterruptMask();
+			}
+			return 1;
 		}
-		if (aDoExecute) {
-			CRAY_UNDOCUMENTED_FLOW_THROUGH(jk == 000);
-			mState.Mode.SetBidirectionalMemoryMode(true);
-			CalcInterruptMask();
-		}
-		return 1;
 	case 7: // CMR
 		switch (jk) {
 		case 000: // CMR

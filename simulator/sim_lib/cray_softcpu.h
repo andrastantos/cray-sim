@@ -210,6 +210,7 @@ protected:
 		return (GetMainframe().GetMachineType() == MachineTypes_e::J90) || (GetMainframe().GetMachineType() == MachineTypes_e::SV1);
 	}
 	bool IsSV1() const { return (GetMainframe().GetMachineType() == MachineTypes_e::SV1); }
+	bool IsYel() const { return (GetMainframe().GetMachineType() == MachineTypes_e::YEL); }
 	void TestBreakPoints();
 
 	Mainframe_c::BreakPoints_t mBreakPoints;

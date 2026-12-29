@@ -47,6 +47,8 @@ public:
 		mSelectedForExternalInterrupts = false;
 		mInterruptMonitorMode = false;
 		mMonitorMode = false;
+		mElConcurrentBlockWrite = false;
+		mElScalarBlockOverlap = false;
 	}
 	explicit Mode_c(uint16_t aData, MachineTypes_e aMachineType): mMachineType(aMachineType) {
 		if (IsXmp(mMachineType)) {
@@ -64,6 +66,8 @@ public:
 			mSelectedForExternalInterrupts = (aData & uint16_t(XmpModes_e::SelectedForExternalInterrupts)) != 0;
 			mInterruptMonitorMode = (aData & uint16_t(XmpModes_e::InterruptMonitorMode)) != 0;
 			mMonitorMode = (aData & uint16_t(XmpModes_e::MonitorMode)) != 0;
+			mElConcurrentBlockWrite = false;
+			mElScalarBlockOverlap = false;
 		} else {
 			mWaitingForSemaphore = (aData & uint16_t(YmpModes_e::WaitingForSemaphore)) != 0;
 			mYmpEnableSecondVectorLogical = (aData & uint16_t(YmpModes_e::YmpEnableSecondVectorLogical)) != 0;
@@ -80,6 +84,9 @@ public:
 			mSelectedForExternalInterrupts = (aData & uint16_t(YmpModes_e::SelectedForExternalInterrupts)) != 0;
 			mInterruptMonitorMode = (aData & uint16_t(YmpModes_e::InterruptMonitorMode)) != 0;
 			mMonitorMode = (aData & uint16_t(YmpModes_e::MonitorMode)) != 0;
+			// CRAY EL only (CMM-0431-0B0 figure 2-6)
+			mElConcurrentBlockWrite = mMachineType == MachineTypes_e::YEL ? (aData & uint16_t(YmpModes_e::ElConcurrentBlockWrite)) != 0 : false;
+			mElScalarBlockOverlap = mMachineType == MachineTypes_e::YEL ? (aData & uint16_t(YmpModes_e::ElScalarBlockOverlap)) != 0 : false;
 		}
 	}
 	uint16_t GetRawValue() const {
@@ -114,6 +121,10 @@ public:
 			RetVal |= mSelectedForExternalInterrupts ? uint16_t(YmpModes_e::SelectedForExternalInterrupts) : 0;
 			RetVal |= mInterruptMonitorMode ? uint16_t(YmpModes_e::InterruptMonitorMode) : 0;
 			RetVal |= mMonitorMode ? uint16_t(YmpModes_e::MonitorMode) : 0;
+			if (mMachineType == MachineTypes_e::YEL) {
+				RetVal |= mElConcurrentBlockWrite ? uint16_t(YmpModes_e::ElConcurrentBlockWrite) : 0;
+				RetVal |= mElScalarBlockOverlap ? uint16_t(YmpModes_e::ElScalarBlockOverlap) : 0;
+			}
 		}
 		return RetVal;
 	}
@@ -131,12 +142,16 @@ public:
 	bool IsSelectedForExternalInterrupts() const { return mSelectedForExternalInterrupts; }
 	bool IsInterruptMonitorMode() const { return mInterruptMonitorMode; }
 	bool IsMonitorMode() const { return mMonitorMode; }
+	bool IsElConcurrentBlockWrite() const { return mElConcurrentBlockWrite; }
+	bool IsElScalarBlockOverlap() const { return mElScalarBlockOverlap; }
 
 	void SetWaitingForSemaphore(bool aValue) { mWaitingForSemaphore = aValue; }
 	void SetYmpEnableSecondVectorLogical(bool aValue) { CRAY_ASSERT(!IsXmp(mMachineType) || !aValue); mYmpEnableSecondVectorLogical = aValue; }
 	void SetSv1BitMatrixLoaded(bool aValue) { CRAY_ASSERT(mMachineType == MachineTypes_e::SV1 || !aValue); mSv1BitMatrixLoaded = aValue; }
 	void SetFloatingPointErrorStatus(bool aValue) { mFloatingPointErrorStatus = aValue; }
 	void SetBidirectionalMemoryMode(bool aValue) { mBidirectionalMemoryMode = aValue; }
+	void SetElConcurrentBlockWrite(bool aValue) { CRAY_ASSERT(mMachineType == MachineTypes_e::YEL || !aValue); mElConcurrentBlockWrite = aValue; }
+	void SetElScalarBlockOverlap(bool aValue) { CRAY_ASSERT(mMachineType == MachineTypes_e::YEL || !aValue); mElScalarBlockOverlap = aValue; }
 	void SetOperandRangeErrorMode(bool aValue) { mOperandRangeErrorMode = aValue; }
 	void SetFloatingPointErrorMode(bool aValue) {
 		mFloatingPointErrorMode = aValue;
@@ -166,6 +181,9 @@ protected:
 	};
 
 	enum class YmpModes_e {
+		// Not mode-field bits: word 6 bits 59 and 58 on the CRAY EL, carried here (see ExchangePacket_c::GetMode)
+		ElScalarBlockOverlap          = 0x4000, // SBO: scalar references may overlap block references
+		ElConcurrentBlockWrite        = 0x2000, // CBW: more than one memory port may write at a time
 		WaitingForSemaphore           = 0x1000,
 		YmpEnableSecondVectorLogical  = 0x0800,
 		Sv1BitMatrixLoaded            = 0x0400, // SV1: bit matrix loaded (BML)
@@ -195,6 +213,8 @@ protected:
 	bool mSelectedForExternalInterrupts;
 	bool mInterruptMonitorMode;
 	bool mMonitorMode;
+	bool mElConcurrentBlockWrite;
+	bool mElScalarBlockOverlap;
 public:
 	MachineTypes_e mMachineType;
 };
@@ -226,6 +246,10 @@ inline std::ostream & operator << (std::ostream &aStream, const Mode_c &aMode) {
 		aStream << (aMode.IsSelectedForExternalInterrupts() ? ".SEI" : ".---");
 		aStream << (aMode.IsInterruptMonitorMode() ? ".IMM" : ".---");
 		aStream << (aMode.IsMonitorMode() ? ".MM." : ".--.");
+		if (aMode.mMachineType == MachineTypes_e::YEL) {
+			aStream << (aMode.IsElConcurrentBlockWrite() ? "CBW." : "---.");
+			aStream << (aMode.IsElScalarBlockOverlap() ? "SBO." : "---.");
+		}
 	}
 	return aStream;
 }
@@ -474,7 +498,10 @@ public:
 		if (IsXmp(mMachineType)) {
 			return Mode_c((uint16_t)(((uint16_t)GetBits(Data[2], 63 - 35, 63 - 39) << 5) | ((uint16_t)GetBits(Data[1], 63 - 35, 63 - 39))), mMachineType);
 		} else {
-			return Mode_c((uint16_t)(GetBits(Data[6], 32, 43) | (GetBits(Data[6], 62, 62) << 12)), mMachineType);
+			// Mode bits 32-43, WS in bit 62; on the CRAY EL also CBW in bit 59 and SBO in bit 58 (CMM-0431-0B0 figure 2-6)
+			uint16_t RawMode = (uint16_t)(GetBits(Data[6], 32, 43) | (GetBits(Data[6], 62, 62) << 12));
+			if (mMachineType == MachineTypes_e::YEL) RawMode |= (uint16_t)((GetBits(Data[6], 59, 59) << 13) | (GetBits(Data[6], 58, 58) << 14));
+			return Mode_c(RawMode, mMachineType);
 		}
 	}
 	void SetMode(Mode_c aMode) {
@@ -486,6 +513,10 @@ public:
 		else {
 			Data[6] = SetBits(Data[6], 32, 43, RawMode & 0x0fff);
 			Data[6] = SetBits(Data[6], 62, 62, (RawMode & 0x1000) >> 12);
+			if (mMachineType == MachineTypes_e::YEL) {
+				Data[6] = SetBits(Data[6], 59, 59, (RawMode & 0x2000) >> 13);
+				Data[6] = SetBits(Data[6], 58, 58, (RawMode & 0x4000) >> 14);
+			}
 		}
 	}
 
