@@ -69,9 +69,9 @@ protected:
 	// its serial line; the socket delivers pasted or scripted lines all at once. The IOP
 	// software is not written for that and loses characters (seen on the COS station
 	// console and the IOP-0 console). mInputCharInterval is the least number of IOP
-	// ticks between the IOP reading one character and being offered the next; 0 (the
-	// default) turns pacing off. 2000 was the smallest value that lost nothing in tests, 4000 a safe one.
-	static constexpr uint32_t cDefaultInputCharInterval = 0;
+	// ticks between the IOP reading one character and being offered the next; 0 turns pacing off.
+	// 2000 was the smallest value that lost nothing in tests, setting it somewhat higher.
+	static constexpr uint32_t cDefaultInputCharInterval = 2500;
 	uint32_t mInputCharInterval;
 	uint32_t mTicksSinceInput;
 
