@@ -417,8 +417,9 @@ InputCharInterval: optional integer
 	reading one input character and being offered the next. Without it,
 	text that is pasted or sent by a script can lose characters. Input is
 	polled only about every 1000 ticks, so the gap can be that much longer.
-	Defaults to 0 (no pacing). 2000 was the smallest value that lost nothing
-	in tests; 4000 gives a margin (about 20 characters a second).
+	Defaults to 2500, a margin over 2000, the smallest value that lost
+	nothing in tests (4000 gave about 20 characters a second on the machine
+	it was tested on). 0 turns pacing off.
 ConsoleCommand: optional string
 	Optional command to execute when a character is written to the console
 	while no terminal is attached. This feature can be used to automatically
