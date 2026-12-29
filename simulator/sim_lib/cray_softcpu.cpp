@@ -133,7 +133,7 @@ void SoftCpu_c::MasterClear() {
 	//		mState.ExchangePacketAddress = 0;
 	//		mState.VectorNotUsed = true;
 	mInReset = true;
-	mState.TestAndSetBlocked = false;
+	EndTestAndSetWait();
 	mState.Mode.SetMonitorMode(false);
 	CalcInterruptMask();
 	mState.Flags.Set(0);
@@ -179,7 +179,10 @@ ExchangePacket_c SoftCpu_c::CreateExchangePacket() {
 	}
 	RetVal.SetClusterNumber(mState.Cluster);
 	RetVal.SetDataLimitAddr(mState.DataLimitAddr);
-	RetVal.SetMode(mState.Mode);
+	// WS: the CPU was waiting on a test-and-set; P still points at it, so it's retried on return (HR-0097 p. 85)
+	Mode_c Mode = mState.Mode;
+	Mode.SetWaitingForSemaphore(mState.TestAndSetBlocked);
+	RetVal.SetMode(Mode);
 	RetVal.SetEnableSecondVectorLogical(mState.EnableSecondVectorLogical ? 1 : 0);
 	if (IsJ90OrSV1()) RetVal.SetYmpEnableCacheInvalidate(mState.EnableCacheInvalidate ? 1 : 0);
 
@@ -537,6 +540,18 @@ inline SoftCpu_c::InstMemRead_s SoftCpu_c::ReadInstMem(CProgramAddr_t aAddr) {
 	return RetVal;
 }
 
+void SoftCpu_c::EndTestAndSetWait() {
+	if (!mState.TestAndSetBlocked) return;
+	// A CPU only waits in a cluster (a test-and-set without one does nothing), and its cluster can't change while it waits
+	CRAY_ASSERT(mState.Cluster != 0);
+	InterCpuCluster_c &Cluster = mMainframe.GetCluster(mState.Cluster - 1);
+	Lock_c Lock(Cluster.ClusterMutex);
+	CRAY_ASSERT(Cluster.TestAndSetBlockedCnt > 0);
+	--Cluster.TestAndSetBlockedCnt;
+	mState.TestAndSetBlocked = false;
+	mState.DeadlockRaised = false;
+}
+
 ExchangePacket_c SoftCpu_c::ReadExchangePacket(CAddr_t aMemAddr) {
 	return ExchangePacket_c(GetMainframe().GetMachineType(), &mMainframe.GetMemory()[aMemAddr * 8]);
 }
@@ -556,11 +571,10 @@ void SoftCpu_c::Exchange() {
 	ExchangePacket_c NewContext = ReadExchangePacket(mState.ExchangePacketAddress * 16);
 	ExchangePacket_c CurrentContext = CreateExchangePacket();
 	NewContext.ClearFlags(); // Clear any pending interrupts on the way in
-	if (mState.TestAndSetBlocked) {
-		// TODO: special-case interrupt handling during blocked instruction: we have to make sure that P is set so that we'll retry the test-and-set operation.
-		// NOTE: we might not have to do anything: the actual implementation might be that we only advance P once test-and-set succeeds. That way we'll keep retrying the same instruction in SingleStep and this
-		//       special case is not needed at all.
-	}
+	// A waiting test-and-set ends with the exchange: P still points at it (it's only advanced when it succeeds),
+	// so the program retries it on return, and CurrentContext has WS set. The CPU no longer waits: without this,
+	// the cluster kept counting it, and a later waiter could see a deadlock that wasn't there.
+	EndTestAndSetWait();
 	WriteExchangePacket(CurrentContext, mState.ExchangePacketAddress * 16);
 	{
 		LogLine_c LogLine = mLogger << setloglevel(LogLevel_Event);

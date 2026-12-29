@@ -468,6 +468,7 @@ protected:
 			PeriodicInterruptEnabled = false;
 			Cluster = 0;
 			TestAndSetBlocked = false;
+			DeadlockRaised = false;
 			VectorNotUsed = true;
 			EnableSecondVectorLogical = false;
 			XmpProgramState = false;
@@ -512,6 +513,7 @@ protected:
 		bool            PeriodicInterruptEnabled;            // enables/disables periodic interrupts
 		uint8_t         Cluster;                             // current cluster (actual limits depend on X-MP model 1x, 2x or 4x)
 		bool            TestAndSetBlocked;                   // set if the CPU is blocked on a test-and-set operation
+		bool            DeadlockRaised;                      // set once this CPU's wait raised the deadlock interrupt (raised once per wait)
 		bool            VectorNotUsed;                       // set once a vector instructions is executed. Cleared on reset and potentially though an EP exchange
 		bool            EnableSecondVectorLogical;
 		bool            XmpProgramState;                     // TODO: does it get preserved?
@@ -943,6 +945,7 @@ protected:
 	void WriteDataMem(CAddr_t aAddr, CInt_t aData, const VecElem_s *aVecElem = nullptr);
 	#endif // CRAY_TURBO
 	virtual ExchangePacket_c ReadExchangePacket(CAddr_t aMemAddr);
+	void EndTestAndSetWait(); // Ends a test-and-set wait (exchange, master clear): the cluster no longer counts the CPU
 	virtual void WriteExchangePacket(const ExchangePacket_c &aExchangePacket, CAddr_t aMemAddr);
 
 	struct InstMemRead_s {
