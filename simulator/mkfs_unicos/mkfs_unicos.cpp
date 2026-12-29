@@ -589,9 +589,10 @@ struct cdinode {
 	ArrField_T<16, extent_t, 8>                          cdi_addr;                 // Extent descriptor or block descriptor
 
 	ArrField_T<24, IntField_T<0, uint64_t> , SFSLK_SZ>   cdi_slock;                // Reserved for SFS lock structure
-	IntField_T<24 + SFSLK_SZ + 1, uint16_t, 0>           cdi_rsrvd_5;
-	IntField_T<24 + SFSLK_SZ + 1, uint32_t, 16>          cdi_applac;               // Application accounting tag
-	IntField_T<24 + SFSLK_SZ + 1, uint16_t, 14>          cdi_nindir;               // # of indirect extent blocks
+	// cdi_slock occupies words 24..28, so these three share word 29 (16 + 32 + 16 bits)
+	IntField_T<24 + SFSLK_SZ, uint16_t, 0>               cdi_rsrvd_5;
+	IntField_T<24 + SFSLK_SZ, uint32_t, 16>              cdi_applac;               // Application accounting tag
+	IntField_T<24 + SFSLK_SZ, uint16_t, 48>              cdi_nindir;               // # of indirect extent blocks
 
 	IntField_T<24 + SFSLK_SZ + 1, uint64_t>              cdi_rsrvd;                // Reserved by the Kernel group
 	IntField_T<24 + SFSLK_SZ + 2, uint64_t>              cdi_sitebits;             // Word reserved for site use

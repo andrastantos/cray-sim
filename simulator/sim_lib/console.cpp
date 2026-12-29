@@ -169,7 +169,8 @@ void Console_c::SendStringInternal(std::string &aData, bool aDoNotify) {
 }
 
 void Console_c::Flush() {
-	while (!mTransmitQueue.empty()) Poll();
+	// Only while a terminal is connected: with none, nothing empties the queue and the simulator could never exit
+	while (mAccepted && !mTransmitQueue.empty()) Poll();
 }
 
 void Console_c::SendString(const char *aData, size_t aLen) {

@@ -75,7 +75,10 @@ std::atomic<int> SimExitCode(-1); // Exit code of an EXIT instruction, -1 if non
 std::atomic<bool> CpuThreadFailed(false); // A CPU thread stopped on an exception (including TERMINATE)
 std::atomic<bool> SimTerminated(false); // A CPU thread stopped on a Terminate_x (HOST_WR 'exit')
 
+static volatile AtomicBool StopSignalled(false); // SIGTERM or SIGHUP: exit without waiting for a key
+
 void SigIntHandler(int aSignal) {
+	if (aSignal != SIGINT) StopSignalled = true;
 	Terminate = true;
 }
 
@@ -535,6 +538,11 @@ int main(int argc, const char* argv[])
 	}
 	
 	if (!DaemonMode) signal(SIGINT, SigIntHandler);
+	// Also in daemon mode, so that the normal exit path runs (memory dump, log)
+	signal(SIGTERM, SigIntHandler);
+#if !defined(_WIN32)
+	if (signal(SIGHUP, SigIntHandler) == SIG_IGN) signal(SIGHUP, SIG_IGN); // started with nohup: keep ignoring it
+#endif
 
 	auto OldCoutBuf = std::cout.rdbuf();
 #if !defined(_WIN32)
@@ -592,7 +600,7 @@ int main(int argc, const char* argv[])
 			std::cout << "Can't read configuration file" << std::endl;
 			std::cout << Ex.what() << std::endl;
 			std::cout << "Press any key to terminate application" << std::endl;
-			while (getch() == ERR);
+			while (getch() == ERR && !StopSignalled);
 			RetVal = 1;
 			throw NoReportException_x();
 		}
@@ -657,7 +665,7 @@ int main(int argc, const char* argv[])
 			std::cout << "Can't set up initial log state" << std::endl;
 			std::cout << Ex.what() << std::endl;
 			std::cout << "Press any key to terminate application" << std::endl;
-			while (getch() == ERR);
+			while (getch() == ERR && !StopSignalled);
 			RetVal = 1;
 			throw NoReportException_x();
 		}
@@ -1128,7 +1136,7 @@ int main(int argc, const char* argv[])
 		// No key can arrive in daemon mode (there's no curses session), so getch() would spin forever
 		if ((!Terminate || RetVal != 0) && WaitOnTermination && !DaemonMode) {
 			std::cout << "Press any key to terminate application" << std::endl;
-			while (getch() == ERR);
+			while (getch() == ERR && !StopSignalled);
 		}
 	}
 	catch (NoReportException_x &) {
@@ -1144,7 +1152,7 @@ int main(int argc, const char* argv[])
 		std::cout << Ex.what() << std::endl;
 		if (WaitOnTermination && !DaemonMode) {
 			std::cout << "Press any key to terminate application" << std::endl;
-			while (getch() == ERR);
+			while (getch() == ERR && !StopSignalled);
 		}
 		RetVal = 1;
 	}

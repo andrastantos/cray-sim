@@ -30,7 +30,9 @@ public:
 		mTO(*this,aConfig.get<size_t>("TOChannelIdx")),
 		mParent(aParent),
 		mLogger(aConfig, "CON", aConfig.get<size_t>("TIChannelIdx")),
-		mTitle(aConfig.get<std::string>("Title",""))
+		mTitle(aConfig.get<std::string>("Title","")),
+		mInputCharInterval(aConfig.get<uint32_t>("InputCharInterval", cDefaultInputCharInterval)),
+		mTicksSinceInput(aConfig.get<uint32_t>("InputCharInterval", cDefaultInputCharInterval))
 	{
 		mLogger.SetParent(mParent.GetLogger());
 		std::stringstream Strm;
@@ -62,6 +64,16 @@ protected:
 	virtual void ConnectDetail() override;
 
 	std::string mName;
+
+	// Input pacing. A real terminal delivers at most one character per character time of
+	// its serial line; the socket delivers pasted or scripted lines all at once. The IOP
+	// software is not written for that and loses characters (seen on the COS station
+	// console and the IOP-0 console). mInputCharInterval is the least number of IOP
+	// ticks between the IOP reading one character and being offered the next; 0 (the
+	// default) turns pacing off. 2000 was the smallest value that lost nothing in tests, 4000 a safe one.
+	static constexpr uint32_t cDefaultInputCharInterval = 0;
+	uint32_t mInputCharInterval;
+	uint32_t mTicksSinceInput;
 
 	class ChannelTI_c: public IopChannel_i {
 	public:
