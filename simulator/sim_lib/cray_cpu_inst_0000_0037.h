@@ -692,19 +692,23 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0003(uint64_t aParcels, size_
 			aBreakBurst = true;
 			if (!Cluster.SM[jk].exchange(true)) {
 				//				if ((RefSM & Mask) == 0) {
-				if (mState.TestAndSetBlocked) --mMainframe.GetCluster(mState.Cluster - 1).TestAndSetBlockedCnt;
+				if (mState.TestAndSetBlocked) --Cluster.TestAndSetBlockedCnt;
 				mState.TestAndSetBlocked = false;
+				mState.DeadlockRaised = false;
 				return 1;
 			}
 			else {
-				if (!mState.TestAndSetBlocked) ++mMainframe.GetCluster(mState.Cluster - 1).TestAndSetBlockedCnt;
+				// The CPU waits: P stays at this instruction, which is retried until it succeeds or an exchange
+				// ends the wait (SoftCpu_c::EndTestAndSetWait). Every retry checks for deadlock, so a CPU left
+				// waiting alone by the others changing cluster is caught too.
+				if (!mState.TestAndSetBlocked) ++Cluster.TestAndSetBlockedCnt;
 				mState.TestAndSetBlocked = true;
 
-				if (Cluster.ClusterCpuCnt == Cluster.TestAndSetBlockedCnt) {
-					mLogger << setloglevel(LogLevel_Interrupt) << "DEADLOCK interrupt fired on processor " << DecPrinter(mCpuId) << std::endl;
-					std::cout << "DEADLOCK interrupt fired on processor " << DecPrinter(mCpuId) << std::endl;
-					// We interrupt all CPUs in this cluster: we're in a test-and-set loop
-					//						mMainframe.HandleDeadLock(mState.Cluster);
+				if (Cluster.ClusterCpuCnt == Cluster.TestAndSetBlockedCnt && !mState.DeadlockRaised) {
+					// Every CPU of the cluster waits: DL in all of them (HR-0097 p. 70)
+					mLogger << setloglevel(LogLevel_Interrupt) << "DEADLOCK interrupt fired on processor " << DecPrinter(mCpuId) << " in cluster " << DecPrinter(mState.Cluster) << std::endl;
+					mState.DeadlockRaised = true;
+					mMainframe.HandleDeadLock(mState.Cluster);
 				}
 				return 0;
 			}
