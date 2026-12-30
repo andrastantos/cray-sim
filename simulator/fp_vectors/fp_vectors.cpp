@@ -1,8 +1,11 @@
-// Test vectors for the cray-ng FP multiply RTL (verilog/core/src/ex_float_mul.sv), from cray_float.cpp.
+// Test vectors for the cray-ng FP RTL (verilog/core/src/ex_float_mul.sv, ex_float_recip.sv), from cray_float.cpp.
 //
-// The vector format is the one ex_float_mul_tb.sv reads, one vector per line, hex fields:
+// The multiply vector format is the one ex_float_mul_tb.sv reads, one vector per line, hex fields:
 //     E_T_R_H_JJJJJJJJJJJJJJJJ_KKKKKKKKKKKKKKKK____O_RRRRRRRRRRRRRRRR
 // E: enabled, T: two_minus (2 - J*K), R: do_rounding, H: half_precision, J and K: operands, O: range error, R: result.
+// The reciprocal vector format is the one ex_float_recip_tb.sv reads:
+//     E_JJJJJJJJJJJJJJJJ____RRRRRRRRRRRRRRRR
+// E: enabled, J: operand, R: result.
 // Lines starting with // are comments.
 //
 // Usage:
@@ -13,6 +16,8 @@
 //         Writes vectors to stdout: <n> (default 1000) each of full, rounded and half precision, on normalized
 //         operands with exponents in 036000-037777; with -two-minus, also <n> of 2 - J*K, with K = cray-sim's
 //         reciprocal approximation of J. The default seed is 2026.
+//     fp_vectors rcp-regen <in> <out>
+//         As mul-regen, for a reciprocal vector file: every result recomputed.
 
 #include <cstdio>
 #include <cstdint>
@@ -57,6 +62,31 @@ static int MulRegen(const char *aIn, const char *aOut) {
 	return 0;
 }
 
+static int RcpRegen(const char *aIn, const char *aOut) {
+	std::ifstream In(aIn);
+	if (!In) { std::cerr << "Can't open " << aIn << std::endl; return 1; }
+	std::ofstream Out(aOut);
+	if (!Out) { std::cerr << "Can't open " << aOut << std::endl; return 1; }
+	std::string Line;
+	int Count = 0, Changed = 0;
+	while (std::getline(In, Line)) {
+		size_t Start = Line.find_first_not_of(" \t");
+		if (Start == std::string::npos || Line.compare(Start, 2, "//") == 0) { Out << Line << "\n"; continue; }
+		std::string V = Line.substr(Start);
+		if (V.size() < 38) { std::cerr << aIn << ": short line: " << Line << std::endl; return 1; }
+		uint64_t J = strtoull(V.substr(2, 16).c_str(), nullptr, 16);
+		uint64_t Old = strtoull(V.substr(22, 16).c_str(), nullptr, 16);
+		uint64_t New = uint64_t(ReciprocApprox(CFloat_t{CInt_t(J)}).Value);
+		char Buf[17];
+		snprintf(Buf, sizeof(Buf), "%016llX", (unsigned long long)New);
+		Out << Line.substr(0, Start) << V.substr(0, 22) << Buf << V.substr(38) << "\n";
+		++Count;
+		if (New != Old) ++Changed;
+	}
+	std::cout << aIn << ": " << Count << " vectors, " << Changed << " changed" << std::endl;
+	return 0;
+}
+
 static int MulGen(int aCount, uint64_t aSeed, bool aTwoMinus) {
 	std::mt19937_64 Rnd(aSeed);
 	// Sign and coefficient random, coefficient bit 47 set, exponent in 036000-037777
@@ -83,6 +113,7 @@ static int MulGen(int aCount, uint64_t aSeed, bool aTwoMinus) {
 static int Usage() {
 	std::cerr << "Usage: fp_vectors mul-regen <in> <out>" << std::endl;
 	std::cerr << "       fp_vectors mul-gen [-count <n>] [-seed <s>] [-two-minus]" << std::endl;
+	std::cerr << "       fp_vectors rcp-regen <in> <out>" << std::endl;
 	return 1;
 }
 
@@ -91,6 +122,10 @@ int main(int argc, const char *argv[]) {
 	if (strcmp(argv[1], "mul-regen") == 0) {
 		if (argc != 4) return Usage();
 		return MulRegen(argv[2], argv[3]);
+	}
+	if (strcmp(argv[1], "rcp-regen") == 0) {
+		if (argc != 4) return Usage();
+		return RcpRegen(argv[2], argv[3]);
 	}
 	if (strcmp(argv[1], "mul-gen") == 0) {
 		int Count = 1000;
