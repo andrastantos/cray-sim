@@ -329,6 +329,8 @@ CFloat_t operator *(const CFloat_t  &aA, const CFloat_t  &aB);
 CFloat_t ReciprocIterate(const CFloat_t &aLeft,const CFloat_t &aRight);
 CFloat_t RoundedMult(const CFloat_t &aLeft, const CFloat_t &aRight);
 CFloat_t HalfPrecisionMult(const CFloat_t &aLeft, const CFloat_t &aRight);
+// Any of the four multiplies (aTwoMinus: 2 - J * K); aRangeError is set on a floating-point range error
+CFloat_t FloatMult(const CFloat_t &aLeft, const CFloat_t &aRight, bool aDoRounding, bool aHalfPrecision, bool aTwoMinus, bool &aRangeError);
 CFloat_t ReciprocApprox(const CFloat_t &aOperand);
 CFloat_t OldReciprocApprox(const CFloat_t &aOperand);
 

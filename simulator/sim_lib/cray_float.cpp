@@ -92,31 +92,38 @@ CFloat_t operator -(const CFloat_t  &aA, const CFloat_t  &aB) {
 	return aA + (-aB);
 }
 
-static CFloat_t Mult(const CFloat_t  &aA, const CFloat_t  &aB, bool aDoRounding, bool aHalfPrecision = false, bool aTwoMinus = false) {
+// The floating-point multiply functional unit: J * K, rounded, half precision and 2 - J * K (064-067,
+// 160-167). Range rules from the J90 manual (CSM-0301-0B0 pp. 162-165, Figure 39), all tested on the
+// exponent before normalization, E = exponent J + exponent K - 040000:
+// - both exponents 0: an integer multiply; exponent and sign 0, no range error (zone 1);
+// - E < 020000: underflow; the result is +0, no range error (zone 2). An operand with an exponent
+//   below 020000 isn't zeroed on its own: it's used if E is in range (zone 4);
+// - E = 020000 and a normalizing shift needed: exponent 017777, not detected as an underflow (zone 3);
+// - E >= 060000, or either operand's exponent >= 060000: a range error. The exponent is 060000 with the
+//   computed coefficient (zones 6, 7; Figure 38). The sign stays the product's sign (Figure 38 shows a 0
+//   there; kept as the product's sign by decision, 2026-12-30).
+// aRangeError (if given) reports the range error; setting the FPE flag is up to the caller.
+static CFloat_t Mult(const CFloat_t  &aA, const CFloat_t  &aB, bool aDoRounding, bool aHalfPrecision = false, bool aTwoMinus = false, bool *aRangeError = nullptr) {
 	// Each fractional is between 0 and 2.
 	// The result is thus between 0 and 4.
 	// Each fractional is 48 bits, so the result is 49 bits, with the potential of one normalization shift in the end if the MSB is '1'.
 	// Cut each fractional into two 24-bit portions and implement the multiply that way - this makes carry handling in the addition step easier
 
-	// Handle underflow
-	CFloat_t A = aA.RawExp() == 0 ? aA : aA.UnderflowOrValue();
-	CFloat_t B = aB.RawExp() == 0 ? aB : aB.UnderflowOrValue();
+	const long RawExpA = aA.RawExp();
+	const long RawExpB = aB.RawExp();
+	const bool IntegerMult = (RawExpA == 0 && RawExpB == 0);
+	// The exponent before normalization, biased
+	const long UnshiftedExp = RawExpA + RawExpB - 040000;
+	const bool Underflow = !IntegerMult && UnshiftedExp < CFloat_t::ExpMin;
+	const bool RangeError = !IntegerMult && (UnshiftedExp > CFloat_t::ExpMax || RawExpA > CFloat_t::ExpMax || RawExpB > CFloat_t::ExpMax);
+	if (aRangeError != nullptr) *aRangeError = RangeError;
+	if (Underflow) return CFloat_t(CInt_t(0));
 
-	if (A.Value == 0) return CFloat_t(CInt_t(0));
-	if (B.Value == 0) return CFloat_t(CInt_t(0));
-
-	long Exp = A.Exp() + B.Exp();
-	bool ResultPositive = A.IsPositive() == B.IsPositive();
-
-	bool IntegerMult = (A.RawExp() == 0 && B.RawExp() == 0);
-	if  (IntegerMult) {
-		// Integer multiply domain (1)
-		Exp = -CFloat_t::ExpOfs; // Zero-out exponent
-	}
+	bool ResultPositive = aA.IsPositive() == aB.IsPositive();
 
 	// Multiplier is only 56-bit wide
-	uint64_t FractA = A.UFract() << 8;
-	uint64_t FractB = B.UFract() << 8;
+	uint64_t FractA = aA.UFract() << 8;
+	uint64_t FractB = aB.UFract() << 8;
 	uint64_t CorrectionFactor = 18;
 	uint64_t ResultFract = 0;
 	if (aDoRounding) {
@@ -147,27 +154,30 @@ static CFloat_t Mult(const CFloat_t  &aA, const CFloat_t  &aB, bool aDoRounding,
 		ResultFract = ~ResultFract;
 	}
 	//std::cout << "After inversion: " << HexPrinter(ResultFract) << std::endl;
-	// Re-normalizing if necessary
-	if (!IntegerMult) {
-		if ((ResultFract & (1ull << 56)) != 0) {
-			++Exp;
-			// This is most likely wrong: the original implementation almost certainly didn't do this rounding step.
-			//ResultFract += ResultFract & 1;
-			ResultFract >>= 1;
-		}
-		if (Exp + CFloat_t::ExpOfs < CFloat_t::ExpMin) {
-			Exp = -CFloat_t::ExpOfs;
-			ResultFract = 0;
-			ResultPositive = true;
-		}
-		if (aHalfPrecision) {
-			ResultFract &= 0xFFFFFFFFF8000000ULL; // Mask out the bottom 19 bits (plus 8 for the shift later)
-		}
-	} else {
-		ResultFract >>= 1;
+	if (IntegerMult) {
+		// Exponent and sign 0
+		return CFloat_t(CInt_t((ResultFract >> 9) & CFloat_t::FractMask));
 	}
-	CFloat_t RetVal(Exp, ResultPositive, ResultFract >> 8);
+	// Re-normalizing: bit 56 is coefficient bit 2^-1. If it's 0, the coefficient is shifted left (here: the
+	// bits are taken one lower) and the exponent is one less than UnshiftedExp.
+	long ResultExp = UnshiftedExp;
+	if ((ResultFract & (1ull << 56)) != 0) {
+		ResultFract >>= 1;
+	} else {
+		--ResultExp;
+	}
+	if (aHalfPrecision) {
+		ResultFract &= 0xFFFFFFFFF8000000ULL; // Mask out the bottom 19 bits (plus 8 for the shift later)
+	}
+	if (RangeError) {
+		ResultExp = 060000;
+	}
+	CFloat_t RetVal(ResultExp - CFloat_t::ExpOfs, ResultPositive, ResultFract >> 8);
 	return RetVal;
+}
+
+CFloat_t FloatMult(const CFloat_t &aLeft, const CFloat_t &aRight, bool aDoRounding, bool aHalfPrecision, bool aTwoMinus, bool &aRangeError) {
+	return Mult(aLeft, aRight, aDoRounding, aHalfPrecision, aTwoMinus, &aRangeError);
 }
 
 CFloat_t operator *(const CFloat_t  &aA, const CFloat_t  &aB) {
