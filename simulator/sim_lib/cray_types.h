@@ -324,6 +324,8 @@ public:
 // Math operators and functions
 CFloat_t operator +(const CFloat_t  &aA, const CFloat_t  &aB);
 CFloat_t operator -(const CFloat_t  &aA, const CFloat_t  &aB);
+// J + K (for J - K, flip K's sign first); aRangeError is set on a floating-point range error
+CFloat_t FloatAdd(const CFloat_t &aLeft, const CFloat_t &aRight, bool &aRangeError);
 CFloat_t operator -(const CFloat_t  &aA);
 CFloat_t operator *(const CFloat_t  &aA, const CFloat_t  &aB);
 CFloat_t ReciprocIterate(const CFloat_t &aLeft,const CFloat_t &aRight);
