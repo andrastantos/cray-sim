@@ -24,6 +24,7 @@ SOURCES += tap_extractor
 SOURCES += mkfs_unicos
 SOURCES += bcpio_extractor
 SOURCES += fp_test
+SOURCES += fp_vectors
 SOURCES += cosim
 SOURCES += cosim_selftest
 SOURCES += ddr_replay
