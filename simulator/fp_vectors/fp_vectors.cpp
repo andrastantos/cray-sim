@@ -8,7 +8,7 @@
 // E: enabled, J: operand, R: result.
 // The add vector format is the one ex_float_add_tb.sv reads:
 //     E_JJJJJJJJJJJJJJJJ_KKKKKKKKKKKKKKKK____O_RRRRRRRRRRRRRRRR
-// E: enabled, J and K: operands, O: range error (not computed yet: kept), R: result of J + K.
+// E: enabled, J and K: operands, O: range error, R: result of J + K.
 // Lines starting with // are comments.
 //
 // Usage:
@@ -22,7 +22,7 @@
 //     fp_vectors rcp-regen <in> <out>
 //         As mul-regen, for a reciprocal vector file: every result recomputed.
 //     fp_vectors add-regen <in> <out>
-//         As mul-regen, for an add vector file: every result recomputed (the O column is kept).
+//         As mul-regen, for an add vector file: every range error and result recomputed.
 
 #include <cstdio>
 #include <cstdint>
@@ -107,12 +107,13 @@ static int AddRegen(const char *aIn, const char *aOut) {
 		uint64_t J = strtoull(V.substr(2, 16).c_str(), nullptr, 16);
 		uint64_t K = strtoull(V.substr(19, 16).c_str(), nullptr, 16);
 		uint64_t Old = strtoull(V.substr(41, 16).c_str(), nullptr, 16);
-		uint64_t New = uint64_t((CFloat_t{CInt_t(J)} + CFloat_t{CInt_t(K)}).Value);
+		bool OldError = V[39] != '0', NewError;
+		uint64_t New = uint64_t(FloatAdd(CFloat_t{CInt_t(J)}, CFloat_t{CInt_t(K)}, NewError).Value);
 		char Buf[17];
 		snprintf(Buf, sizeof(Buf), "%016llX", (unsigned long long)New);
-		Out << Line.substr(0, Start) << V.substr(0, 41) << Buf << V.substr(57) << "\n";
+		Out << Line.substr(0, Start) << V.substr(0, 39) << (NewError ? '1' : '0') << V[40] << Buf << V.substr(57) << "\n";
 		++Count;
-		if (New != Old) ++Changed;
+		if (New != Old || NewError != OldError) ++Changed;
 	}
 	std::cout << aIn << ": " << Count << " vectors, " << Changed << " changed" << std::endl;
 	return 0;

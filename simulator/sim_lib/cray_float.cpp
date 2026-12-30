@@ -21,10 +21,23 @@ static long long Shift(long long aFract, size_t aAmount) {
 }
 
 // Math operators and functions
-CFloat_t operator +(const CFloat_t  &aA, const CFloat_t  &aB) {
+
+// The floating-point add functional unit: J + K and J - K (062, 063, 170-173). Range rules from the J90
+// manual (CSM-0301-0B0 p. 162, Figure 38):
+// - an operand exponent below 020000 makes the operand 0 (exponent and coefficient);
+// - if the result, normalized, has an exponent below 020000, or a coefficient of 0, it's an underflow:
+//   the result is all 0, no range error;
+// - if the larger operand exponent is 060000 or more, it's a range error: the exponent is 060000 with the
+//   computed (normalized) coefficient, and the sign stays the result's sign (Figure 38 shows a 0 there;
+//   kept by decision, 2026-12-30). The test is on the operands only: a carry from 057777 to 060000 is no
+//   error. A range error wins over a zero coefficient: the word is exponent 060000, coefficient 0.
+// aRangeError (if given) reports the range error; setting the FPE flag is up to the caller.
+static CFloat_t Add(const CFloat_t  &aA, const CFloat_t  &aB, bool *aRangeError) {
 	// Handle underflow
 	CFloat_t A = aA.UnderflowOrValue();
 	CFloat_t B = aB.UnderflowOrValue();
+	const bool RangeError = A.RawExp() > CFloat_t::ExpMax || B.RawExp() > CFloat_t::ExpMax;
+	if (aRangeError != nullptr) *aRangeError = RangeError;
 
 	long ExpA = A.Exp();
 	long ExpB = B.Exp();
@@ -35,13 +48,9 @@ CFloat_t operator +(const CFloat_t  &aA, const CFloat_t  &aB) {
 	long ResultExp;
 	if (ExpA > ExpB) {
 		FractB = Shift(FractB, std::min<long>(63,(ExpA-ExpB)));
-		//if ((FractB & 1) != 0) FractB += 1;
-		//FractB >>= 1;
 		ResultExp = ExpA;
 	} else if (ExpA < ExpB) {
 		FractA = Shift(FractA, std::min<long>(63,(ExpB-ExpA)));
-		//if ((FractA & 1) != 0) FractA += 1;
-		//FractA >>= 1;
 		ResultExp = ExpB;
 	} else {
 		ResultExp = ExpB;
@@ -74,12 +83,31 @@ CFloat_t operator +(const CFloat_t  &aA, const CFloat_t  &aB) {
 
 	if ((Abs(ResultFract) & (1LL << (CFloat_t::FractSize + cFractShiftAmount))) != 0) {
 		++ResultExp;
-//		if ((ResultFract & 1) != 0) ResultFract += 1;
 		ResultFract = Shift(ResultFract, 1);
 	}
-	CFloat_t RetVal(ResultExp, ResultPositive, Shift(ResultFract, cFractShiftAmount));
-	RetVal.Normalize();
-	return RetVal.UnderflowOrValue();
+	ResultFract = Shift(ResultFract, cFractShiftAmount);
+	// Normalize, all the way: the underflow test is on the normalized exponent
+	if (ResultFract != 0) {
+		while ((ResultFract & (1LL << (CFloat_t::FractSize - 1))) == 0) {
+			ResultFract <<= 1;
+			--ResultExp;
+		}
+	}
+	if (RangeError) {
+		return CFloat_t(060000 - CFloat_t::ExpOfs, ResultPositive, ResultFract);
+	}
+	if (ResultFract == 0 || ResultExp + CFloat_t::ExpOfs < CFloat_t::ExpMin) {
+		return CFloat_t(CInt_t(0));
+	}
+	return CFloat_t(ResultExp, ResultPositive, ResultFract);
+}
+
+CFloat_t operator +(const CFloat_t  &aA, const CFloat_t  &aB) {
+	return Add(aA, aB, nullptr);
+}
+
+CFloat_t FloatAdd(const CFloat_t &aLeft, const CFloat_t &aRight, bool &aRangeError) {
+	return Add(aLeft, aRight, &aRangeError);
 }
 
 CFloat_t operator -(const CFloat_t  &aA) {
