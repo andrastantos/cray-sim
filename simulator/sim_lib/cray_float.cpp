@@ -131,9 +131,12 @@ static CFloat_t Mult(const CFloat_t  &aA, const CFloat_t  &aB, bool aDoRounding,
 		CorrectionFactor = ~CorrectionFactor;
 	}
 	//std::cout << "Correction factor: " << HexPrinter(CorrectionFactor) << std::endl;
+	// The partial-product pyramid stops at product bit 2^-56 (J90 manual p. 168, Figure 41; the same cut
+	// as OLYFPT's own reference multiply and its 166 routine, IntMult). Bit 0 of ResultFract is 2^-57,
+	// so each partial product loses its bit 0 before it's added.
 	for (size_t BitIdx = 0; BitIdx < 48; ++BitIdx) {
 		if (((FractB >> (47 + 8 - BitIdx)) & 1) != 0) {
-			ResultFract = ResultFract + FractA;
+			ResultFract = ResultFract + (FractA & ~1ull);
 		}
 		FractA >>= 1;
 	}
