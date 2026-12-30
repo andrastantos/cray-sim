@@ -2,13 +2,13 @@
 //
 // The vector format is the one ex_float_mul_tb.sv reads, one vector per line, hex fields:
 //     E_T_R_H_JJJJJJJJJJJJJJJJ_KKKKKKKKKKKKKKKK____O_RRRRRRRRRRRRRRRR
-// E: enabled, T: two_minus (2 - J*K), R: do_rounding, H: half_precision, J and K: operands, O: overflow, R: result.
+// E: enabled, T: two_minus (2 - J*K), R: do_rounding, H: half_precision, J and K: operands, O: range error, R: result.
 // Lines starting with // are comments.
 //
 // Usage:
 //     fp_vectors mul-regen <in> <out>
-//         Copies <in> to <out>, with every result recomputed by cray_float.cpp. Everything else on a line
-//         (flags, operands, overflow) is kept. Prints how many results changed.
+//         Copies <in> to <out>, with every range error and result recomputed by cray_float.cpp. Everything
+//         else on a line (flags, operands) is kept. Prints how many lines changed.
 //     fp_vectors mul-gen [-count <n>] [-seed <s>] [-two-minus]
 //         Writes vectors to stdout: <n> (default 1000) each of full, rounded and half precision, on normalized
 //         operands with exponents in 036000-037777; with -two-minus, also <n> of 2 - J*K, with K = cray-sim's
@@ -25,12 +25,8 @@
 #include "utils.h"
 #include "cray_types.h"
 
-static CFloat_t MulResult(bool aTwoMinus, bool aRounding, bool aHalf, uint64_t aJ, uint64_t aK) {
-	CFloat_t J{CInt_t(aJ)}, K{CInt_t(aK)};
-	if (aTwoMinus) return ReciprocIterate(J, K);
-	if (aHalf) return HalfPrecisionMult(J, K);
-	if (aRounding) return RoundedMult(J, K);
-	return J * K;
+static CFloat_t MulResult(bool aTwoMinus, bool aRounding, bool aHalf, uint64_t aJ, uint64_t aK, bool &aRangeError) {
+	return FloatMult(CFloat_t{CInt_t(aJ)}, CFloat_t{CInt_t(aK)}, aRounding, aHalf, aTwoMinus, aRangeError);
 }
 
 static int MulRegen(const char *aIn, const char *aOut) {
@@ -49,14 +45,15 @@ static int MulRegen(const char *aIn, const char *aOut) {
 		uint64_t J = strtoull(V.substr(8, 16).c_str(), nullptr, 16);
 		uint64_t K = strtoull(V.substr(25, 16).c_str(), nullptr, 16);
 		uint64_t Old = strtoull(V.substr(47, 16).c_str(), nullptr, 16);
-		uint64_t New = uint64_t(MulResult(TwoMinus, Rounding, Half, J, K).Value);
+		bool OldError = V[45] != '0', NewError;
+		uint64_t New = uint64_t(MulResult(TwoMinus, Rounding, Half, J, K, NewError).Value);
 		char Buf[17];
 		snprintf(Buf, sizeof(Buf), "%016llX", (unsigned long long)New);
-		Out << Line.substr(0, Start) << V.substr(0, 47) << Buf << V.substr(63) << "\n";
+		Out << Line.substr(0, Start) << V.substr(0, 45) << (NewError ? '1' : '0') << V[46] << Buf << V.substr(63) << "\n";
 		++Count;
-		if (New != Old) ++Changed;
+		if (New != Old || NewError != OldError) ++Changed;
 	}
-	std::cout << aIn << ": " << Count << " vectors, " << Changed << " results changed" << std::endl;
+	std::cout << aIn << ": " << Count << " vectors, " << Changed << " changed" << std::endl;
 	return 0;
 }
 
@@ -75,8 +72,9 @@ static int MulGen(int aCount, uint64_t aSeed, bool aTwoMinus) {
 				K = uint64_t(ReciprocApprox(CFloat_t{CInt_t(J)}).Value);
 			}
 			bool TwoMinus = Mode == 3, Rounding = Mode == 1, Half = Mode == 2;
-			uint64_t R = uint64_t(MulResult(TwoMinus, Rounding, Half, J, K).Value);
-			printf("1_%d_%d_%d_%016llX_%016llX____0_%016llX\n", TwoMinus, Rounding, Half, (unsigned long long)J, (unsigned long long)K, (unsigned long long)R);
+			bool RangeError;
+			uint64_t R = uint64_t(MulResult(TwoMinus, Rounding, Half, J, K, RangeError).Value);
+			printf("1_%d_%d_%d_%016llX_%016llX____%d_%016llX\n", TwoMinus, Rounding, Half, (unsigned long long)J, (unsigned long long)K, RangeError, (unsigned long long)R);
 		}
 	}
 	return 0;
