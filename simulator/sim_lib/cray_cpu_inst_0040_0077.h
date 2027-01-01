@@ -563,7 +563,9 @@ template <bool aDoExecute> size_t SoftCpu_c::Decode0071(uint64_t aParcels, size_
 			int32_t Ak = SignExtend(RefAk);
 			CInt_t Result = 040060ULL << 48;
 			if (Ak < 0) Result |= CFloat_t::FractSignMask;
-			Result |= abs(Ak);
+			// The magnitude is the two's complement of Ak for a negative Ak (J90 manual, 071i2k), taken
+			// unsigned: abs(INT32_MIN) overflows, and sign-extending it would set the exponent and sign bits
+			Result |= CInt_t(Ak < 0 ? uint32_t(0U - uint32_t(Ak)) : uint32_t(Ak));
 			RefSiTarget = Result;
 		}
 		return 1;
